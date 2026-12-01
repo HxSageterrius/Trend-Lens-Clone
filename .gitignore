@@ -1,0 +1,77 @@
+# ==============================================================================
+# TrendLens 2.0 — Root .gitignore
+# ==============================================================================
+
+# --- Environment & Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Python / uv / FastAPI / ML ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# --- Node.js / pnpm / Next.js ---
+node_modules/
+.next/
+out/
+.turbo/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# --- Datasets & Generated Artifacts ---
+datasets/raw/
+datasets/processed/
+*.csv
+*.parquet
+*.feather
+*.h5
+*.hdf5
+*.zip
+*.tar.gz
+
+# --- ML Model Weights & Checkpoints ---
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+*.pkl
+*.joblib
+mlruns/
+
+# --- Databases & Local Storage ---
+*.db
+*.sqlite
+*.sqlite3
+postgres_data/
+
+# --- Logs & OS / IDE Files ---
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
