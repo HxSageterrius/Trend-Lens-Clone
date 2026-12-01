@@ -39,9 +39,8 @@ yarn-debug.log*
 next-env.d.ts
 
 # --- Datasets & Generated Artifacts ---
-datasets/raw/
-datasets/processed/
-*.csv
+# Track TrendLens academic datasets & processed manifests/embeddings (~11 MB total)
+# while ignoring external bulk archives and raw tabular dumps outside datasets/.
 *.parquet
 *.feather
 *.h5
