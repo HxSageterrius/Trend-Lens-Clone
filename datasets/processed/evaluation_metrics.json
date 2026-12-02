@@ -1,0 +1,652 @@
+{
+  "fashion": {
+    "domain": "fashion",
+    "count": 79,
+    "clip_k": 10,
+    "clip_silhouette": 0.2344,
+    "resnet_k": 10,
+    "resnet_silhouette": 0.2221,
+    "clip_scores_by_k": {
+      "4": 0.2069,
+      "5": 0.1725,
+      "6": 0.1707,
+      "7": 0.2041,
+      "8": 0.2187,
+      "9": 0.2118,
+      "10": 0.2344
+    },
+    "resnet_scores_by_k": {
+      "4": 0.139,
+      "5": 0.1553,
+      "6": 0.1704,
+      "7": 0.1876,
+      "8": 0.1846,
+      "9": 0.2084,
+      "10": 0.2221
+    },
+    "clip_p1": 27.85,
+    "clip_hit3": 45.57,
+    "resnet_p1": 24.05,
+    "resnet_hit3": 44.3,
+    "clip_dbscan": {
+      "eps": 0.2,
+      "clusters": 6,
+      "noise": 38,
+      "noise_pct": 48.1
+    },
+    "resnet_dbscan": {
+      "eps": 0.5,
+      "clusters": 4,
+      "noise": 19,
+      "noise_pct": 24.05
+    },
+    "mean_holdout_mape": 146.34,
+    "clusters": [
+      {
+        "cluster_id": 0,
+        "name": "Style 1 (Cottagecore)",
+        "item_count": 6,
+        "trajectory": "Declining",
+        "holdout_mape": 200.0,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 7.69,
+            "lower": 2.91,
+            "upper": 26.32
+          },
+          {
+            "year": 2027,
+            "yhat": 11.01,
+            "lower": 5.91,
+            "upper": 26.87
+          },
+          {
+            "year": 2028,
+            "yhat": 6.55,
+            "lower": 2.32,
+            "upper": 22.84
+          }
+        ]
+      },
+      {
+        "cluster_id": 1,
+        "name": "Style 2 (Streetwear)",
+        "item_count": 11,
+        "trajectory": "Declining",
+        "holdout_mape": 166.48,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 23.42,
+            "lower": 7.59,
+            "upper": 49.15
+          },
+          {
+            "year": 2027,
+            "yhat": 25.6,
+            "lower": 8.57,
+            "upper": 51.02
+          },
+          {
+            "year": 2028,
+            "yhat": 29.48,
+            "lower": 13.8,
+            "upper": 52.04
+          }
+        ]
+      },
+      {
+        "cluster_id": 2,
+        "name": "Style 3 (Cottagecore)",
+        "item_count": 9,
+        "trajectory": "Emerging",
+        "holdout_mape": 124.81,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 26.67,
+            "lower": 6.58,
+            "upper": 51.6
+          },
+          {
+            "year": 2027,
+            "yhat": 30.82,
+            "lower": 10.24,
+            "upper": 54.8
+          },
+          {
+            "year": 2028,
+            "yhat": 37.2,
+            "lower": 18.19,
+            "upper": 57.83
+          }
+        ]
+      },
+      {
+        "cluster_id": 3,
+        "name": "Style 4 (Y2K)",
+        "item_count": 4,
+        "trajectory": "Declining",
+        "holdout_mape": 66.67,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 3.51,
+            "lower": 1.47,
+            "upper": 16.69
+          },
+          {
+            "year": 2027,
+            "yhat": 3.58,
+            "lower": 1.81,
+            "upper": 15.08
+          },
+          {
+            "year": 2028,
+            "yhat": 3.85,
+            "lower": 0.45,
+            "upper": 16.02
+          }
+        ]
+      },
+      {
+        "cluster_id": 4,
+        "name": "Style 5 (Denim)",
+        "item_count": 12,
+        "trajectory": "Emerging",
+        "holdout_mape": 268.07,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 30.68,
+            "lower": 7.48,
+            "upper": 58.44
+          },
+          {
+            "year": 2027,
+            "yhat": 36.45,
+            "lower": 12.86,
+            "upper": 63.04
+          },
+          {
+            "year": 2028,
+            "yhat": 36.21,
+            "lower": 11.16,
+            "upper": 64.4
+          }
+        ]
+      },
+      {
+        "cluster_id": 5,
+        "name": "Style 6 (Streetwear)",
+        "item_count": 3,
+        "trajectory": "Emerging",
+        "holdout_mape": 146.88,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 8.05,
+            "lower": 1.31,
+            "upper": 25.34
+          },
+          {
+            "year": 2027,
+            "yhat": 9.5,
+            "lower": 1.8,
+            "upper": 26.46
+          },
+          {
+            "year": 2028,
+            "yhat": 10.03,
+            "lower": 2.88,
+            "upper": 26.84
+          }
+        ]
+      },
+      {
+        "cluster_id": 6,
+        "name": "Style 7 (Denim)",
+        "item_count": 3,
+        "trajectory": "Declining",
+        "holdout_mape": 133.33,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 2.01,
+            "lower": 0.0,
+            "upper": 17.71
+          },
+          {
+            "year": 2027,
+            "yhat": 3.07,
+            "lower": 0.0,
+            "upper": 17.24
+          },
+          {
+            "year": 2028,
+            "yhat": 9.29,
+            "lower": 3.53,
+            "upper": 23.67
+          }
+        ]
+      },
+      {
+        "cluster_id": 7,
+        "name": "Style 8 (Athleisure)",
+        "item_count": 11,
+        "trajectory": "Emerging",
+        "holdout_mape": 90.5,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 8.97,
+            "lower": 0.0,
+            "upper": 38.45
+          },
+          {
+            "year": 2027,
+            "yhat": 8.28,
+            "lower": 0.0,
+            "upper": 34.92
+          },
+          {
+            "year": 2028,
+            "yhat": 3.14,
+            "lower": 0.0,
+            "upper": 30.09
+          }
+        ]
+      },
+      {
+        "cluster_id": 8,
+        "name": "Style 9 (Minimalist)",
+        "item_count": 5,
+        "trajectory": "Stable",
+        "holdout_mape": 133.33,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 6.05,
+            "lower": 1.09,
+            "upper": 23.41
+          },
+          {
+            "year": 2027,
+            "yhat": 8.68,
+            "lower": 2.92,
+            "upper": 22.77
+          },
+          {
+            "year": 2028,
+            "yhat": 4.68,
+            "lower": 0.0,
+            "upper": 20.93
+          }
+        ]
+      },
+      {
+        "cluster_id": 9,
+        "name": "Style 10 (Streetwear)",
+        "item_count": 15,
+        "trajectory": "Declining",
+        "holdout_mape": 133.33,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 4.33,
+            "lower": 0.0,
+            "upper": 34.45
+          },
+          {
+            "year": 2027,
+            "yhat": 3.89,
+            "lower": 0.0,
+            "upper": 28.08
+          },
+          {
+            "year": 2028,
+            "yhat": 4.02,
+            "lower": 0.0,
+            "upper": 25.16
+          }
+        ]
+      }
+    ]
+  },
+  "cars": {
+    "domain": "cars",
+    "count": 45,
+    "clip_k": 10,
+    "clip_silhouette": 0.1139,
+    "resnet_k": 4,
+    "resnet_silhouette": 0.1878,
+    "clip_scores_by_k": {
+      "4": 0.0933,
+      "5": 0.1037,
+      "6": 0.1066,
+      "7": 0.1027,
+      "8": 0.0866,
+      "9": 0.1136,
+      "10": 0.1139
+    },
+    "resnet_scores_by_k": {
+      "4": 0.1878,
+      "5": 0.1506,
+      "6": 0.1721,
+      "7": 0.1544,
+      "8": 0.1537,
+      "9": 0.1396,
+      "10": 0.1105
+    },
+    "clip_p1": 44.44,
+    "clip_hit3": 73.33,
+    "resnet_p1": 40.0,
+    "resnet_hit3": 75.56,
+    "clip_dbscan": {
+      "eps": 0.3,
+      "clusters": 1,
+      "noise": 3,
+      "noise_pct": 6.67
+    },
+    "resnet_dbscan": {
+      "eps": 0.3,
+      "clusters": 3,
+      "noise": 16,
+      "noise_pct": 35.56
+    },
+    "mean_holdout_mape": 357.09,
+    "clusters": [
+      {
+        "cluster_id": 0,
+        "name": "Style 1 (Sedan)",
+        "item_count": 1,
+        "trajectory": "Stable",
+        "holdout_mape": 100.0,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 2.63,
+            "lower": 2.33,
+            "upper": 2.93
+          },
+          {
+            "year": 2027,
+            "yhat": 3.31,
+            "lower": 3.14,
+            "upper": 3.47
+          },
+          {
+            "year": 2028,
+            "yhat": 1.87,
+            "lower": 1.69,
+            "upper": 2.06
+          }
+        ]
+      },
+      {
+        "cluster_id": 1,
+        "name": "Style 2 (Sedan)",
+        "item_count": 3,
+        "trajectory": "Emerging",
+        "holdout_mape": 678.16,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 8.33,
+            "lower": 8.33,
+            "upper": 8.33
+          },
+          {
+            "year": 2027,
+            "yhat": 8.33,
+            "lower": 8.33,
+            "upper": 8.33
+          },
+          {
+            "year": 2028,
+            "yhat": 1.4,
+            "lower": 0.57,
+            "upper": 3.24
+          }
+        ]
+      },
+      {
+        "cluster_id": 2,
+        "name": "Style 3 (Truck)",
+        "item_count": 9,
+        "trajectory": "Declining",
+        "holdout_mape": 648.44,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 47.18,
+            "lower": 46.2,
+            "upper": 48.14
+          },
+          {
+            "year": 2027,
+            "yhat": 52.95,
+            "lower": 52.41,
+            "upper": 53.49
+          },
+          {
+            "year": 2028,
+            "yhat": 17.36,
+            "lower": 16.18,
+            "upper": 18.54
+          }
+        ]
+      },
+      {
+        "cluster_id": 3,
+        "name": "Style 4 (Coupe)",
+        "item_count": 3,
+        "trajectory": "Emerging",
+        "holdout_mape": 423.44,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 21.13,
+            "lower": 19.09,
+            "upper": 23.15
+          },
+          {
+            "year": 2027,
+            "yhat": 21.18,
+            "lower": 18.92,
+            "upper": 23.45
+          },
+          {
+            "year": 2028,
+            "yhat": 24.43,
+            "lower": 20.74,
+            "upper": 28.24
+          }
+        ]
+      },
+      {
+        "cluster_id": 4,
+        "name": "Style 5 (Suv)",
+        "item_count": 10,
+        "trajectory": "Emerging",
+        "holdout_mape": 175.0,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 1.62,
+            "lower": 0.45,
+            "upper": 2.66
+          },
+          {
+            "year": 2027,
+            "yhat": 8.97,
+            "lower": 5.18,
+            "upper": 12.29
+          },
+          {
+            "year": 2028,
+            "yhat": 0.0,
+            "lower": 0.0,
+            "upper": 0.0
+          }
+        ]
+      },
+      {
+        "cluster_id": 5,
+        "name": "Style 6 (Sedan)",
+        "item_count": 4,
+        "trajectory": "Emerging",
+        "holdout_mape": 100.0,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 21.21,
+            "lower": 16.38,
+            "upper": 31.96
+          },
+          {
+            "year": 2027,
+            "yhat": 21.04,
+            "lower": 15.66,
+            "upper": 31.15
+          },
+          {
+            "year": 2028,
+            "yhat": 13.85,
+            "lower": 7.34,
+            "upper": 29.79
+          }
+        ]
+      },
+      {
+        "cluster_id": 6,
+        "name": "Style 7 (Coupe)",
+        "item_count": 9,
+        "trajectory": "Declining",
+        "holdout_mape": 163.69,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 4.11,
+            "lower": 0.0,
+            "upper": 20.04
+          },
+          {
+            "year": 2027,
+            "yhat": 14.57,
+            "lower": 0.22,
+            "upper": 28.0
+          },
+          {
+            "year": 2028,
+            "yhat": 0.0,
+            "lower": 0.0,
+            "upper": 0.0
+          }
+        ]
+      },
+      {
+        "cluster_id": 7,
+        "name": "Style 8 (Convertible)",
+        "item_count": 3,
+        "trajectory": "Stable",
+        "holdout_mape": 100.0,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 91.67,
+            "lower": 91.67,
+            "upper": 91.67
+          },
+          {
+            "year": 2027,
+            "yhat": 91.67,
+            "lower": 91.67,
+            "upper": 91.67
+          },
+          {
+            "year": 2028,
+            "yhat": 100.0,
+            "lower": 100.0,
+            "upper": 100.0
+          }
+        ]
+      },
+      {
+        "cluster_id": 8,
+        "name": "Style 9 (Convertible)",
+        "item_count": 2,
+        "trajectory": "Emerging",
+        "holdout_mape": 1115.46,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 8.47,
+            "lower": 8.37,
+            "upper": 8.56
+          },
+          {
+            "year": 2027,
+            "yhat": 8.33,
+            "lower": 8.33,
+            "upper": 8.33
+          },
+          {
+            "year": 2028,
+            "yhat": 5.24,
+            "lower": 5.01,
+            "upper": 5.47
+          }
+        ]
+      },
+      {
+        "cluster_id": 9,
+        "name": "Style 10 (Convertible)",
+        "item_count": 1,
+        "trajectory": "Stable",
+        "holdout_mape": 66.67,
+        "engine": "Prophet",
+        "yearly_forecasts": [
+          {
+            "year": 2026,
+            "yhat": 2.55,
+            "lower": 1.54,
+            "upper": 5.3
+          },
+          {
+            "year": 2027,
+            "yhat": 5.25,
+            "lower": 3.14,
+            "upper": 8.5
+          },
+          {
+            "year": 2028,
+            "yhat": 2.15,
+            "lower": 1.24,
+            "upper": 6.97
+          }
+        ]
+      }
+    ]
+  }
+}

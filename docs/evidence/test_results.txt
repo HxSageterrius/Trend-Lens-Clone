@@ -1,0 +1,62 @@
+=== ML TESTS === 
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\XashuraX\OneDrive - Higher Education Commission\Desktop\HxSageterrius\BSCS_7th_Semester\FYP Project\Trend-Lens (Clone)\ml\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\XashuraX\OneDrive - Higher Education Commission\Desktop\HxSageterrius\BSCS_7th_Semester\FYP Project\Trend-Lens (Clone)\ml
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9
+collecting ... collected 9 items
+
+ml\tests\test_config.py::test_ml_settings_defaults PASSED                [ 11%]
+ml\tests\test_pipeline_core.py::test_l2_normalize_1d_and_2d PASSED       [ 22%]
+ml\tests\test_pipeline_core.py::test_kmeans_silhouette_search_selects_optimal_k PASSED [ 33%]
+ml\tests\test_pipeline_core.py::test_dbscan_outlier_detector_searches_eps_and_marks_noise PASSED [ 44%]
+ml\tests\test_pipeline_core.py::test_cosine_retriever_ranks_closest_first PASSED [ 55%]
+ml\tests\test_pipeline_core.py::test_cosine_retriever_validates_dimensions PASSED [ 66%]
+ml\tests\test_pipeline_core.py::test_classify_trajectory_and_forecast_metrics PASSED [ 77%]
+ml\tests\test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp PASSED [ 88%]
+ml\tests\test_prepare_data.py::test_prepare_all_produces_79_fashion_and_45_cars PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+tests/test_pipeline_core.py::test_prophet_forecaster_runs_with_80_interval_and_zero_clamp
+  C:\Users\XashuraX\OneDrive - Higher Education Commission\Desktop\HxSageterrius\BSCS_7th_Semester\FYP Project\Trend-Lens (Clone)\ml\.venv\Lib\site-packages\prophet\forecaster.py:1090: Pandas4Warning: The inplace keyword in DataFrame.drop is deprecated and will be removed in a future version (PDEP-8).
+  See https://pandas.pydata.org/docs/dev/whatsnew/v3.1.0.html#deprecation-inplace for more details.
+    component_cols.drop('zeros', axis=1, inplace=True, errors='ignore')
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 9 passed, 6 warnings in 116.48s (0:01:56) ==================
+ 
+=== API AND E2E TESTS === 
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\XashuraX\OneDrive - Higher Education Commission\Desktop\HxSageterrius\BSCS_7th_Semester\FYP Project\Trend-Lens (Clone)\apps\api\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\XashuraX\OneDrive - Higher Education Commission\Desktop\HxSageterrius\BSCS_7th_Semester\FYP Project\Trend-Lens (Clone)\apps\api
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 17 items
+
+apps\api\tests\test_api_v1.py::test_list_domains_returns_cars_and_fashion PASSED [  5%]
+apps\api\tests\test_api_v1.py::test_unknown_domain_returns_404 PASSED    [ 11%]
+apps\api\tests\test_api_v1.py::test_trends_returns_503_when_db_unavailable PASSED [ 17%]
+apps\api\tests\test_api_v1.py::test_trends_serializes_clusters_and_dbscan_noise PASSED [ 23%]
+apps\api\tests\test_api_v1.py::test_forecast_returns_prophet_interval_and_holdout_mape PASSED [ 29%]
+apps\api\tests\test_api_v1.py::test_similarity_rejects_non_image_and_oversize_5mb_upload PASSED [ 35%]
+apps\api\tests\test_api_v1.py::test_similarity_returns_503_when_npy_embeddings_missing PASSED [ 41%]
+apps\api\tests\test_api_v1.py::test_similarity_returns_top_3_clusters PASSED [ 47%]
+apps\api\tests\test_api_v1.py::test_catalog_pagination_and_cluster_filter PASSED [ 52%]
+apps\api\tests\test_domains.py::test_default_registry_contains_fashion_and_cars PASSED [ 58%]
+apps\api\tests\test_domains.py::test_unknown_domain_raises_key_error PASSED [ 64%]
+apps\api\tests\test_domains.py::test_fashion_adapter_normalizes_attributes PASSED [ 70%]
+apps\api\tests\test_domains.py::test_cars_adapter_normalizes_attributes PASSED [ 76%]
+apps\api\tests\test_health.py::test_health_ok_when_db_connected PASSED   [ 82%]
+apps\api\tests\test_health.py::test_health_degraded_when_db_unavailable PASSED [ 88%]
+apps\api\test_end_to_end_pipeline.py::test_openapi_schema_exposes_all_srs_endpoints PASSED [ 94%]
+apps\api\test_end_to_end_pipeline.py::test_dual_domain_adapter_to_ml_pipeline_roundtrip PASSED [100%]
+
+======================== 17 passed in 61.11s (0:01:01) ========================

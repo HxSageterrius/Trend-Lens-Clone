@@ -1,65 +1,45 @@
-# TrendLens 2.0 — Evaluation & Local Runbook
+# TrendLens 2.0 — Evaluation Report & Verification Runbook (SRS v1.3)
 
-## 1. Local Setup & Running the Platform
+## 1. End-to-End Dataset Ingestion & Manifests (`ml/run_pipeline.py` / `ml/src/trendlens_ml/prepare_data.py`)
 
-### Prerequisites
-- Python 3.11+ with `uv`
-- Node.js 20+ with `pnpm`
-- PostgreSQL 16 (via Docker Compose or local installation)
+| Domain | Total Images | Composition | Timestamp Provenance | Manifest |
+|---|---:|---|---|---|
+| `fashion` | 79 | 43 project-assembled stock photographs (DeepFashion2 schema: 13 categories, bounding boxes, style/pattern tags) + 36 FSH photographs | Deterministically simulated across 60 months (`2021-01` to `2025-12`, seed 42) | `datasets/processed/fashion_manifest.csv` |
+| `cars` | 45 | Stanford Cars academic subset (`1993–2012` model years) | Real model year parsed from filenames; month/day deterministically simulated | `datasets/processed/cars_manifest.csv` |
 
-### 1.1 Environment Configuration
-Copy the example templates and set your local database credentials:
-```bat
-copy .env.example .env
-copy apps\api\.env.example apps\api\.env
-copy apps\web\.env.example apps\web\.env.local
-```
-
-### 1.2 Start PostgreSQL & Run Migrations
-```bat
-docker compose up -d
-cd apps\api
-.venv\Scripts\alembic.exe upgrade head
-```
-
-### 1.3 Start Backend (FastAPI) & Frontend (Next.js)
-```bat
-:: Terminal 1 — FastAPI (http://localhost:8000/api/v1/docs)
-cd apps\api
-.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
-
-:: Terminal 2 — Next.js (http://localhost:3000)
-cd apps\web
-pnpm run dev
-```
+Zero catalogue items or external URLs are fabricated. Dataset summary & run output are logged in `docs/evidence/pipeline_run.log`.
 
 ---
 
-## 2. Verification & Test Commands
+## 2. CLIP ViT-B/32 vs. ResNet-50 Baseline & Clustering Evaluation
 
-```bat
-:: 1. ML Core Unit Tests
-ml\.venv\Scripts\pytest.exe ml\tests -v
+Results computed directly over L2-normalized `.npy` embedding matrices (`datasets/processed/{domain}_clip_embeddings.npy` `[N, 512]` and `{domain}_resnet_embeddings.npy` `[N, 2048]`) in `notebooks/evaluation.ipynb`:
 
-:: 2. FastAPI Backend Unit & Integration Tests
-apps\api\.venv\Scripts\pytest.exe apps\api\tests -c apps\api\pyproject.toml -v
+| Domain | Model | Optimal `k` (`[4, 10]`) | Best Cosine Silhouette | Leave-One-Out `Precision@1` | Leave-One-Out `Hit@3` |
+|---|---|---:|---:|---:|---:|
+| `fashion` (`n=79`) | **CLIP ViT-B/32 (512-dim)** | 10 | **0.2344** | **27.85%** | **45.57%** |
+| `fashion` (`n=79`) | ResNet-50 Baseline (2048-dim) | 10 | 0.2221 | 24.05% | 44.30% |
+| `cars` (`n=45`) | **CLIP ViT-B/32 (512-dim)** | 10 | 0.1139 | **44.44%** | 73.33% |
+| `cars` (`n=45`) | ResNet-50 Baseline (2048-dim) | 4 | **0.1878** | 40.00% | **75.56%** |
 
-:: 3. Cross-Service E2E Contract Tests
-apps\api\.venv\Scripts\pytest.exe tests\e2e -c apps\api\pyproject.toml -v
-
-:: 4. Frontend Typecheck & Production Build
-apps\web\node_modules\.bin\tsc.cmd --noEmit -p apps\web\tsconfig.json
-apps\web\node_modules\.bin\next.cmd build apps\web
-```
+### DBSCAN Outlier Audit (Cosine Space, `min_samples=3`)
+- **`fashion`**: selected `eps = 0.20` (`6` dense clusters, **`38` noise `-1` items = `48.10%`**).
+- **`cars`**: selected fallback `eps = 0.30` (`1` cluster, **`3` noise `-1` items = `6.67%`**).
+- DBSCAN labels (`algo='dbscan'`) are stored independently alongside `kmeans` in `image_clusters` and never overwrite K-Means cluster assignments.
 
 ---
 
-## 3. ML Evaluation Methodology (FYP Defense Reference)
+## 3. Prophet Forecasting & 6-Month Holdout MAPE
 
-| Component | Algorithm | Primary Evaluation Metric |
-| --- | --- | --- |
-| **Visual Embeddings** | CLIP (`ViT-B-32`) + PyTorch | L2 norm = 1.0; embedding extraction throughput |
-| **Visual Clustering** | K-Means (`n_clusters` tuned per domain) | Cosine Silhouette Score & Inertia |
-| **Outlier Detection** | DBSCAN (`eps`, `min_samples`, cosine metric) | Noise ratio (`-1` cluster percentage) & qualitative inspection |
-| **Image Retrieval** | Cosine Similarity (`embeddings @ query`) | Precision@k / Recall@k on labeled validation pairs |
-| **Trend Forecasting** | Facebook Prophet | Holdout MAE and RMSE (`evaluate_forecast_error`) |
+- **Configuration**: `Prophet(interval_width=0.80, yearly_seasonality=(span>=365 and n>=12))`, 36-month future horizon rolled up to `[2026, 2027, 2028]`, percentage share clamped to `[0.0%, 100.0%]`, trajectories labeled via ±5.0 percentage points YoY (`Emerging`, `Declining`, `Stable`).
+- **Holdout Metric Disclosure**: Monthly series over `79` fashion items (`60` months) and `45` cars (`1993–2012`) are naturally zero-inflated (`0.0%` share in months with zero items in a cluster). Standard division by `y_true == 0` explodes unpredictably; therefore `compute_mape` computes zero-safe Weighted MAPE (`WAPE = sum(|y - yhat|) / sum(|y|) * 100`) with symmetric MAPE (`sMAPE`) fallback when all holdout months equal `0.0%`.
+- **Measured Mean 6-Month Holdout Error across 10 clusters**:
+  - **`fashion`**: **`146.34%`** (ranging from `66.67%` on `Style 4 (Y2K)` up to `268.07%` on `Style 5 (Denim)`).
+  - **`cars`**: **`357.09%`** (reflecting sparse multi-year `1993–2012` observations extrapolated 14–16 years to `2026–2028`).
+
+---
+
+## 4. PostgreSQL Persistence & Verification Deviations
+
+1. **Accepted ORM Deviation (Task 3)**: FastAPI (`apps/api`) retains SQLAlchemy 2.x Async ORM (`asyncpg`) mapped cleanly onto the exact 5 SRS tables (`images`, `clusters`, `image_clusters`, `trends`, `forecasts`) via `apps/api/schema.sql` and Alembic migration `0001_srs_v1_3_schema`, while offline ML batch persistence (`ml/run_pipeline.py`) uses `psycopg`.
+2. **Local Database Execution**: Local Windows host runs PostgreSQL 18 (`postgresql-x64-18` on `localhost:5432`) without a Docker daemon installed; `docker-compose.yml` targets containerized Postgres for clean Linux/CI parity, while local verification ran against dedicated database `trendlens_v2`.

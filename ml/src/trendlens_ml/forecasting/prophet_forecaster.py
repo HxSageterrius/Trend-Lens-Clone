@@ -65,12 +65,22 @@ def classify_trajectory(yoy_delta_pp: float, threshold_pp: float = 5.0) -> str:
     return "Stable"
 
 
+def _clamp_pct(value: float) -> float:
+    """Clamp predicted cluster share (%) cleanly to valid [0.0, 100.0] percentage bounds."""
+    return min(100.0, max(0.0, float(value)))
+
+
 def compute_mape(actual: Sequence[float], predicted: Sequence[float]) -> float:
-    """Compute Mean Absolute Percentage Error (%) avoiding division by zero."""
+    """Compute zero-safe Weighted MAPE (WAPE %) with sMAPE fallback for all-zero holdout slices."""
     y_true = np.asarray(actual, dtype=np.float64)
     y_pred = np.asarray(predicted, dtype=np.float64)
-    denom = np.where(np.abs(y_true) < 1e-6, 1.0, np.abs(y_true))
-    return float(np.mean(np.abs(y_true - y_pred) / denom) * 100.0)
+    total_actual = float(np.sum(np.abs(y_true)))
+    if total_actual > 1e-6:
+        return float((np.sum(np.abs(y_true - y_pred)) / total_actual) * 100.0)
+    # All-zero holdout slice: bounded symmetric MAPE in [0%, 200%]
+    denom = np.abs(y_true) + np.abs(y_pred)
+    safe = np.where(denom < 1e-6, 0.0, (2.0 * np.abs(y_true - y_pred)) / denom)
+    return float(np.mean(safe) * 100.0)
 
 
 def evaluate_forecast_error(actual: Sequence[float], predicted: Sequence[float]) -> ForecastMetrics:
@@ -132,9 +142,9 @@ class ProphetForecaster:
                 points.append(
                     ForecastPoint(
                         ds=pt_date,
-                        yhat=max(0.0, float(row["yhat"])),
-                        yhat_lower=max(0.0, float(row["yhat_lower"])),
-                        yhat_upper=max(0.0, float(row["yhat_upper"])),
+                        yhat=_clamp_pct(row["yhat"]),
+                        yhat_lower=_clamp_pct(row["yhat_lower"]),
+                        yhat_upper=_clamp_pct(row["yhat_upper"]),
                         is_forecast=pt_date > last_observed,
                     )
                 )
@@ -155,9 +165,9 @@ class ProphetForecaster:
         points: list[ForecastPoint] = [
             ForecastPoint(
                 ds=p.ds,
-                yhat=max(0.0, p.y),
-                yhat_lower=max(0.0, p.y - half_band),
-                yhat_upper=max(0.0, p.y + half_band),
+                yhat=_clamp_pct(p.y),
+                yhat_lower=_clamp_pct(p.y - half_band),
+                yhat_upper=_clamp_pct(p.y + half_band),
                 is_forecast=False,
             )
             for p in sorted_hist
@@ -169,9 +179,9 @@ class ProphetForecaster:
             points.append(
                 ForecastPoint(
                     ds=date(year, month, 1),
-                    yhat=max(0.0, mean_val),
-                    yhat_lower=max(0.0, mean_val - half_band),
-                    yhat_upper=max(0.0, mean_val + half_band),
+                    yhat=_clamp_pct(mean_val),
+                    yhat_lower=_clamp_pct(mean_val - half_band),
+                    yhat_upper=_clamp_pct(mean_val + half_band),
                     is_forecast=True,
                 )
             )
@@ -218,9 +228,9 @@ class ProphetForecaster:
                 yearly_forecasts.append(
                     YearlyForecastRow(
                         year=yr,
-                        yhat=max(0.0, float(np.mean([p.yhat for p in yr_pts]))),
-                        lower=max(0.0, float(np.mean([p.yhat_lower for p in yr_pts]))),
-                        upper=max(0.0, float(np.mean([p.yhat_upper for p in yr_pts]))),
+                        yhat=_clamp_pct(float(np.mean([p.yhat for p in yr_pts]))),
+                        lower=_clamp_pct(float(np.mean([p.yhat_lower for p in yr_pts]))),
+                        upper=_clamp_pct(float(np.mean([p.yhat_upper for p in yr_pts]))),
                     )
                 )
 

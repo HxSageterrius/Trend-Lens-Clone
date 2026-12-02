@@ -1,0 +1,304 @@
+{
+  "domain": "fashion",
+  "image_count": 79,
+  "clip_shape": [
+    79,
+    512
+  ],
+  "resnet_shape": [
+    79,
+    2048
+  ],
+  "clip_best_k": 10,
+  "clip_silhouette": 0.2344,
+  "resnet_best_k": 10,
+  "resnet_silhouette": 0.2221,
+  "dbscan_eps_used": 0.2,
+  "dbscan_clusters": 6,
+  "dbscan_noise_count": 38,
+  "dbscan_noise_ratio": 0.481,
+  "dbscan_used_fallback": false,
+  "mean_holdout_mape": 146.34,
+  "clusters": [
+    {
+      "cluster_id": 0,
+      "name": "Style 1 (Cottagecore)",
+      "item_count": 6,
+      "trajectory": "Declining",
+      "holdout_mape": 200.0,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 7.69,
+          "lower": 2.91,
+          "upper": 26.32
+        },
+        {
+          "year": 2027,
+          "yhat": 11.01,
+          "lower": 5.91,
+          "upper": 26.87
+        },
+        {
+          "year": 2028,
+          "yhat": 6.55,
+          "lower": 2.32,
+          "upper": 22.84
+        }
+      ]
+    },
+    {
+      "cluster_id": 1,
+      "name": "Style 2 (Streetwear)",
+      "item_count": 11,
+      "trajectory": "Declining",
+      "holdout_mape": 166.48,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 23.42,
+          "lower": 7.59,
+          "upper": 49.15
+        },
+        {
+          "year": 2027,
+          "yhat": 25.6,
+          "lower": 8.57,
+          "upper": 51.02
+        },
+        {
+          "year": 2028,
+          "yhat": 29.48,
+          "lower": 13.8,
+          "upper": 52.04
+        }
+      ]
+    },
+    {
+      "cluster_id": 2,
+      "name": "Style 3 (Cottagecore)",
+      "item_count": 9,
+      "trajectory": "Emerging",
+      "holdout_mape": 124.81,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 26.67,
+          "lower": 6.58,
+          "upper": 51.6
+        },
+        {
+          "year": 2027,
+          "yhat": 30.82,
+          "lower": 10.24,
+          "upper": 54.8
+        },
+        {
+          "year": 2028,
+          "yhat": 37.2,
+          "lower": 18.19,
+          "upper": 57.83
+        }
+      ]
+    },
+    {
+      "cluster_id": 3,
+      "name": "Style 4 (Y2K)",
+      "item_count": 4,
+      "trajectory": "Declining",
+      "holdout_mape": 66.67,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 3.51,
+          "lower": 1.47,
+          "upper": 16.69
+        },
+        {
+          "year": 2027,
+          "yhat": 3.58,
+          "lower": 1.81,
+          "upper": 15.08
+        },
+        {
+          "year": 2028,
+          "yhat": 3.85,
+          "lower": 0.45,
+          "upper": 16.02
+        }
+      ]
+    },
+    {
+      "cluster_id": 4,
+      "name": "Style 5 (Denim)",
+      "item_count": 12,
+      "trajectory": "Emerging",
+      "holdout_mape": 268.07,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 30.68,
+          "lower": 7.48,
+          "upper": 58.44
+        },
+        {
+          "year": 2027,
+          "yhat": 36.45,
+          "lower": 12.86,
+          "upper": 63.04
+        },
+        {
+          "year": 2028,
+          "yhat": 36.21,
+          "lower": 11.16,
+          "upper": 64.4
+        }
+      ]
+    },
+    {
+      "cluster_id": 5,
+      "name": "Style 6 (Streetwear)",
+      "item_count": 3,
+      "trajectory": "Emerging",
+      "holdout_mape": 146.88,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 8.05,
+          "lower": 1.31,
+          "upper": 25.34
+        },
+        {
+          "year": 2027,
+          "yhat": 9.5,
+          "lower": 1.8,
+          "upper": 26.46
+        },
+        {
+          "year": 2028,
+          "yhat": 10.03,
+          "lower": 2.88,
+          "upper": 26.84
+        }
+      ]
+    },
+    {
+      "cluster_id": 6,
+      "name": "Style 7 (Denim)",
+      "item_count": 3,
+      "trajectory": "Declining",
+      "holdout_mape": 133.33,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 2.01,
+          "lower": 0.0,
+          "upper": 17.71
+        },
+        {
+          "year": 2027,
+          "yhat": 3.07,
+          "lower": 0.0,
+          "upper": 17.24
+        },
+        {
+          "year": 2028,
+          "yhat": 9.29,
+          "lower": 3.53,
+          "upper": 23.67
+        }
+      ]
+    },
+    {
+      "cluster_id": 7,
+      "name": "Style 8 (Athleisure)",
+      "item_count": 11,
+      "trajectory": "Emerging",
+      "holdout_mape": 90.5,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 8.97,
+          "lower": 0.0,
+          "upper": 38.45
+        },
+        {
+          "year": 2027,
+          "yhat": 8.28,
+          "lower": 0.0,
+          "upper": 34.92
+        },
+        {
+          "year": 2028,
+          "yhat": 3.14,
+          "lower": 0.0,
+          "upper": 30.09
+        }
+      ]
+    },
+    {
+      "cluster_id": 8,
+      "name": "Style 9 (Minimalist)",
+      "item_count": 5,
+      "trajectory": "Stable",
+      "holdout_mape": 133.33,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 6.05,
+          "lower": 1.09,
+          "upper": 23.41
+        },
+        {
+          "year": 2027,
+          "yhat": 8.68,
+          "lower": 2.92,
+          "upper": 22.77
+        },
+        {
+          "year": 2028,
+          "yhat": 4.68,
+          "lower": 0.0,
+          "upper": 20.93
+        }
+      ]
+    },
+    {
+      "cluster_id": 9,
+      "name": "Style 10 (Streetwear)",
+      "item_count": 15,
+      "trajectory": "Declining",
+      "holdout_mape": 133.33,
+      "engine": "Prophet",
+      "yearly_forecasts": [
+        {
+          "year": 2026,
+          "yhat": 4.33,
+          "lower": 0.0,
+          "upper": 34.45
+        },
+        {
+          "year": 2027,
+          "yhat": 3.89,
+          "lower": 0.0,
+          "upper": 28.08
+        },
+        {
+          "year": 2028,
+          "yhat": 4.02,
+          "lower": 0.0,
+          "upper": 25.16
+        }
+      ]
+    }
+  ]
+}
