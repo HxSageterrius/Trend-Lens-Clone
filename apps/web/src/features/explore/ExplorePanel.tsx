@@ -1,64 +1,67 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { SearchIcon } from "@/components/Icons";
-import type { DomainInfo, VisualCluster, VisualItem } from "@/types/api";
+import { resolveApiMediaUrl } from "@/lib/config";
+import type { CatalogItem, ClusterTrend, DomainId } from "@/types/api";
 
 interface ExplorePanelProps {
-  domainInfo: DomainInfo | null;
-  items: VisualItem[];
-  clusters: VisualCluster[];
-  outliers: VisualItem[];
-  selectedClusterId: number | null;
-  onSelectCluster: (clusterId: number) => void;
-  onSelectItem: (item: VisualItem) => void;
+  domain: DomainId;
+  provenanceNote: string;
+  items: CatalogItem[];
+  clusters: ClusterTrend[];
+  dbscanNoiseCount: number;
   loading: boolean;
+  error: string | null;
+  buildHref: (path: string) => string;
+  onSelectItem: (item: CatalogItem) => void;
 }
 
-type StatusFilter = "All" | "Standard" | "Outliers";
+type StatusFilter = "All" | "Clustered" | "Outliers";
 
 export function ExplorePanel({
-  domainInfo,
+  domain,
+  provenanceNote,
   items,
   clusters,
-  outliers,
-  selectedClusterId,
-  onSelectCluster,
-  onSelectItem,
+  dbscanNoiseCount,
   loading,
+  error,
+  buildHref,
+  onSelectItem,
 }: ExplorePanelProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
-  const [activeAttr, setActiveAttr] = useState<{ key: string; val: string } | null>(null);
+  const [activeCluster, setActiveCluster] = useState<number | null>(null);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
-  const availableAttrChips = useMemo(() => {
-    if (!domainInfo) return [];
-    const chips: { key: string; label: string; val: string }[] = [];
-    for (const f of domainInfo.filters.slice(0, 3)) {
-      const seen = new Set<string>();
-      for (const item of items) {
-        const raw = item.attributes[f.key];
-        if (raw !== null && raw !== undefined && String(raw).trim()) {
-          const val = String(raw).trim();
-          if (!seen.has(val)) {
-            seen.add(val);
-            chips.push({ key: f.key, label: `${f.label}: ${val}`, val });
-          }
-        }
+  const categoryChips = useMemo(() => {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (item.category && item.category.trim()) {
+        seen.add(item.category.trim().toLowerCase());
       }
     }
-    return chips;
-  }, [domainInfo, items]);
+    return Array.from(seen).sort().slice(0, 8);
+  }, [items]);
+
+  const outlierItems = useMemo(
+    () => items.filter((item) => item.is_outlier),
+    [items]
+  );
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (statusFilter === "Outliers" && !item.is_outlier) return false;
-      if (statusFilter === "Standard" && item.is_outlier) return false;
+      if (statusFilter === "Clustered" && item.is_outlier) return false;
+      if (activeCluster !== null && item.cluster_id !== activeCluster) {
+        return false;
+      }
       if (
-        activeAttr &&
-        String(item.attributes[activeAttr.key] ?? "").toLowerCase() !==
-          activeAttr.val.toLowerCase()
+        activeCategory &&
+        (item.category ?? "").toLowerCase() !== activeCategory
       ) {
         return false;
       }
@@ -66,27 +69,26 @@ export function ExplorePanel({
         const q = query.trim().toLowerCase();
         return (
           item.title.toLowerCase().includes(q) ||
-          item.external_id.toLowerCase().includes(q) ||
-          Object.values(item.attributes).some(
-            (v) => v !== null && String(v).toLowerCase().includes(q)
-          )
+          item.item_id.toLowerCase().includes(q) ||
+          (item.category ?? "").toLowerCase().includes(q) ||
+          (item.style ?? "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [items, statusFilter, activeAttr, query]);
+  }, [items, statusFilter, activeCluster, activeCategory, query]);
 
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-neutral-200/80 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-serif text-2xl font-bold text-neutral-950">
-              Explore Visual Trends
-            </h2>
+            <h1 className="font-serif text-2xl font-bold text-neutral-950">
+              Explore Visual Catalogue ({domain})
+            </h1>
             <p className="mt-1 text-xs text-neutral-500">
-              Click any item card to inspect metadata, find similar visuals, or
-              view cluster forecasts.
+              {provenanceNote ||
+                "Click any item to inspect dataset annotations or open its K-Means cluster."}
             </p>
           </div>
           <div className="relative w-full max-w-xs">
@@ -95,15 +97,15 @@ export function ExplorePanel({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search within explore..."
-              aria-label="Search within explore"
+              placeholder="Filter loaded items..."
+              aria-label="Filter loaded items"
               className="w-full rounded-full border border-neutral-200 bg-neutral-50 py-1.5 pl-8 pr-4 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {(["All", "Standard", "Outliers"] as const).map((pill) => {
+          {(["All", "Clustered", "Outliers"] as const).map((pill) => {
             const active = statusFilter === pill;
             return (
               <button
@@ -116,37 +118,40 @@ export function ExplorePanel({
                     : "border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                 }`}
               >
-                {pill === "Outliers" ? "Emerging Outliers ↗" : pill}
+                {pill === "Outliers"
+                  ? `DBSCAN Noise -1 (${outlierItems.length})`
+                  : pill}
               </button>
             );
           })}
 
-          {availableAttrChips.map((chip) => {
-            const active =
-              activeAttr?.key === chip.key && activeAttr?.val === chip.val;
+          {categoryChips.map((cat) => {
+            const active = activeCategory === cat;
             return (
               <button
-                key={`${chip.key}-${chip.val}`}
+                key={cat}
                 type="button"
-                onClick={() =>
-                  setActiveAttr(active ? null : { key: chip.key, val: chip.val })
-                }
+                onClick={() => setActiveCategory(active ? null : cat)}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                   active
                     ? "bg-amber-400 text-neutral-950"
                     : "border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50"
                 }`}
               >
-                {chip.label}
+                {cat}
               </button>
             );
           })}
 
-          {(activeAttr || statusFilter !== "All" || query.trim()) && (
+          {(activeCategory ||
+            activeCluster !== null ||
+            statusFilter !== "All" ||
+            query.trim()) && (
             <button
               type="button"
               onClick={() => {
-                setActiveAttr(null);
+                setActiveCategory(null);
+                setActiveCluster(null);
                 setStatusFilter("All");
                 setQuery("");
               }}
@@ -158,7 +163,10 @@ export function ExplorePanel({
         </div>
 
         {loading ? (
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+          <div
+            className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            aria-busy="true"
+          >
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
@@ -166,49 +174,63 @@ export function ExplorePanel({
               />
             ))}
           </div>
+        ) : error ? (
+          <p className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-center text-xs text-red-700">
+            Unable to load catalogue: {error}
+          </p>
+        ) : items.length === 0 ? (
+          <p className="mt-6 rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-6 text-center text-xs text-neutral-500">
+            No data loaded for {domain} &mdash; run <code className="font-mono">ml/run_pipeline.py</code>.
+          </p>
         ) : filteredItems.length === 0 ? (
           <p className="mt-6 rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-6 text-center text-xs text-neutral-500">
             No items match the selected filters.
           </p>
         ) : (
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectItem(item)}
-                className="group overflow-hidden rounded-2xl border border-neutral-200/80 bg-neutral-50 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md"
-              >
-                <div className="relative aspect-[4/3] overflow-hidden bg-neutral-100">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.image_path}
-                    alt={item.title}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <span
-                    className={`absolute left-2.5 top-2.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-xs ${
-                      item.is_outlier
-                        ? "border-amber-200 bg-amber-50/95 text-amber-800"
-                        : "border-neutral-200 bg-white/90 text-neutral-700"
-                    }`}
-                  >
-                    {item.is_outlier ? "Outlier" : `Cluster #${item.cluster_id ?? "—"}`}
-                  </span>
-                </div>
-                <div className="bg-white p-3">
-                  <p className="truncate text-xs font-semibold text-neutral-900">
-                    {item.title}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] capitalize text-neutral-500">
-                    {Object.values(item.attributes)
-                      .filter((v) => v !== null && v !== undefined)
-                      .slice(0, 2)
-                      .join(" · ")}
-                  </p>
-                </div>
-              </button>
-            ))}
+            {filteredItems.map((item) => {
+              const imgSrc = resolveApiMediaUrl(item.image_url);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectItem(item)}
+                  className="group overflow-hidden rounded-2xl border border-neutral-200/80 bg-neutral-50 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-neutral-100">
+                    {imgSrc && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={imgSrc}
+                        alt={item.title}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    )}
+                    <span
+                      className={`absolute left-2.5 top-2.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-xs ${
+                        item.is_outlier
+                          ? "border-rose-200 bg-rose-50/95 text-rose-800"
+                          : "border-neutral-200 bg-white/90 text-neutral-700"
+                      }`}
+                    >
+                      {item.is_outlier
+                        ? "DBSCAN -1"
+                        : `Cluster #${item.cluster_id ?? "—"}`}
+                    </span>
+                  </div>
+                  <div className="bg-white p-3">
+                    <p className="truncate text-xs font-semibold text-neutral-900">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] capitalize text-neutral-500">
+                      {[item.category, item.style, item.taken_on]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
@@ -216,62 +238,73 @@ export function ExplorePanel({
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-neutral-900">
+            <h2 className="text-base font-semibold text-neutral-900">
               Visual Clusters (K-Means)
-            </h3>
+            </h2>
             <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-600">
               {clusters.length}
             </span>
           </div>
-          <ul className="mt-4 space-y-2">
-            {clusters.map((cluster) => {
-              const active = cluster.id === selectedClusterId;
-              return (
-                <li key={cluster.id}>
+          {clusters.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-xs text-neutral-500">
+              No clusters loaded.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {clusters.map((cluster) => (
+                <li
+                  key={cluster.cluster_id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-xs hover:border-amber-400"
+                >
                   <button
                     type="button"
-                    onClick={() => onSelectCluster(cluster.id)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
-                      active
-                        ? "border-amber-400 bg-amber-50/70"
-                        : "border-neutral-200 hover:bg-neutral-50"
-                    }`}
+                    onClick={() =>
+                      setActiveCluster(
+                        activeCluster === cluster.cluster_id
+                          ? null
+                          : cluster.cluster_id
+                      )
+                    }
+                    className="flex-1 text-left"
                   >
-                    <div>
-                      <p className="font-semibold text-neutral-900">
-                        {cluster.label}
-                      </p>
-                      <p className="text-[11px] text-neutral-500">
-                        Cluster #{cluster.cluster_index} &middot; Click to view
-                        forecast
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-neutral-900 px-2.5 py-0.5 font-medium text-white">
-                      {cluster.item_count} items
-                    </span>
+                    <p className="font-semibold text-neutral-900">
+                      {cluster.name}
+                    </p>
+                    <p className="text-[11px] text-neutral-500">
+                      Cluster #{cluster.cluster_id} &middot; Trajectory:{" "}
+                      {cluster.trajectory} &middot; {cluster.item_count} items
+                    </p>
                   </button>
+                  <Link
+                    href={buildHref(`/clusters/${cluster.cluster_id}`)}
+                    className="shrink-0 rounded-full bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-800"
+                  >
+                    Detail &rarr;
+                  </Link>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-neutral-900">
-              Emerging Outliers (DBSCAN)
-            </h3>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-              {outliers.length}
+            <h2 className="text-base font-semibold text-neutral-900">
+              DBSCAN Outlier Audit (-1 Noise)
+            </h2>
+            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
+              {dbscanNoiseCount}
             </span>
           </div>
-          {outliers.length === 0 ? (
+          {outlierItems.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-xs text-neutral-500">
-              No DBSCAN outliers flagged for this domain.
+              {items.length === 0
+                ? "No data loaded."
+                : "No DBSCAN noise (-1) items flagged for this domain."}
             </p>
           ) : (
-            <ul className="mt-4 space-y-2">
-              {outliers.map((item) => (
+            <ul className="mt-4 max-h-80 space-y-2 overflow-y-auto">
+              {outlierItems.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
@@ -283,8 +316,7 @@ export function ExplorePanel({
                         {item.title}
                       </p>
                       <p className="truncate text-[11px] text-neutral-500">
-                        {item.external_id}
-                        {item.observed_date ? ` · ${item.observed_date}` : ""}
+                        {item.item_id} &middot; {item.taken_on}
                       </p>
                     </div>
                     <span className="ml-2 shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">

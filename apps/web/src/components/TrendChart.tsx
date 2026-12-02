@@ -1,28 +1,95 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import type { ForecastPoint } from "@/types/api";
+import type { ForecastResponse } from "@/types/api";
+
+export interface ChartSeriesPoint {
+  ds: string;
+  actual_y: number | null;
+  yhat: number;
+  yhat_lower: number;
+  yhat_upper: number;
+  is_forecast: boolean;
+}
+
+export function forecastToChartPoints(
+  forecast: ForecastResponse | null,
+  windowFilter: "3y" | "all" = "all"
+): ChartSeriesPoint[] {
+  if (!forecast) return [];
+  const histPts: ChartSeriesPoint[] = forecast.history.map((h) => ({
+    ds: h.ds,
+    actual_y: h.share,
+    yhat: h.share,
+    yhat_lower: h.share,
+    yhat_upper: h.share,
+    is_forecast: false,
+  }));
+  const trimmedHist =
+    windowFilter === "3y" && histPts.length > 36 ? histPts.slice(-36) : histPts;
+
+  const fcPts: ChartSeriesPoint[] = forecast.forecasts.map((f) => ({
+    ds: `${f.year}-07-01`,
+    actual_y: null,
+    yhat: f.yhat,
+    yhat_lower: f.lower,
+    yhat_upper: f.upper,
+    is_forecast: true,
+  }));
+
+  return [...trimmedHist, ...fcPts];
+}
 
 interface TrendChartProps {
-  points: ForecastPoint[];
-  comparePoints?: ForecastPoint[];
-  compareLabel?: string;
-  isSample?: boolean;
+  forecast: ForecastResponse | null;
+  compareForecast?: ForecastResponse | null;
+  windowFilter?: "3y" | "all";
+  loading?: boolean;
+  error?: string | null;
 }
 
 export function TrendChart({
-  points,
-  comparePoints = [],
-  compareLabel,
-  isSample = false,
+  forecast,
+  compareForecast = null,
+  windowFilter = "all",
+  loading = false,
+  error = null,
 }: TrendChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  if (points.length === 0) {
+  const points = useMemo(
+    () => forecastToChartPoints(forecast, windowFilter),
+    [forecast, windowFilter]
+  );
+  const comparePoints = useMemo(
+    () => forecastToChartPoints(compareForecast, windowFilter),
+    [compareForecast, windowFilter]
+  );
+
+  if (loading) {
     return (
-      <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 text-sm text-neutral-500">
-        No forecast series available for this cluster yet.
+      <div
+        className="h-56 animate-pulse rounded-xl border border-neutral-200 bg-neutral-100 motion-reduce:animate-none"
+        aria-busy="true"
+        aria-label="Loading forecast chart"
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex h-52 items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-center text-xs text-red-700">
+        {error}
+      </div>
+    );
+  }
+
+  if (!forecast || points.length === 0) {
+    return (
+      <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 px-4 text-center text-xs text-neutral-500">
+        No data loaded &mdash; run the pipeline (`ml/run_pipeline.py`) to compute
+        Prophet forecasts.
       </div>
     );
   }
@@ -46,7 +113,7 @@ export function TrendChart({
     ...comparePoints.map((p) => (p.is_forecast ? p.yhat : (p.actual_y ?? p.yhat))),
   ];
   const minVal = Math.min(...allValues, 0);
-  const maxVal = Math.max(...allValues, 60);
+  const maxVal = Math.max(...allValues, 25);
   const range = maxVal - minVal || 1;
 
   const xFor = (i: number) =>
@@ -57,7 +124,7 @@ export function TrendChart({
   const historical = points
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => !p.is_forecast);
-  const forecast = points
+  const future = points
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.is_forecast);
 
@@ -74,9 +141,9 @@ export function TrendChart({
       : "";
 
   const forecastWithAnchor =
-    historical.length > 0 && forecast.length > 0
-      ? [historical[historical.length - 1], ...forecast]
-      : forecast;
+    historical.length > 0 && future.length > 0
+      ? [historical[historical.length - 1], ...future]
+      : future;
 
   const forecastPath = forecastWithAnchor
     .map(({ p, i }, idx) => {
@@ -112,44 +179,49 @@ export function TrendChart({
       : (activePoint.actual_y ?? activePoint.yhat)
     : null;
 
+  const tickStep = Math.max(1, Math.ceil(points.length / 7));
+
   return (
     <div className="relative">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 bg-neutral-900" />
-            Historical
+            Observed Share
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-amber-500" />
-            Forecast
+            {forecast.engine} ({forecast.interval_level} interval)
           </span>
-          {comparePath && (
+          {comparePath && compareForecast && (
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-4 border-t-2 border-dotted border-indigo-500" />
-              {compareLabel ?? "Comparison"}
+              {compareForecast.cluster_name}
             </span>
           )}
         </div>
-        {activePoint && activeY !== null ? (
-          <span className="rounded-full bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white">
-            {activePoint.ds.slice(0, 7)}: {activeY.toFixed(1)}%{" "}
-            {activePoint.is_forecast
-              ? `(${activePoint.yhat_lower.toFixed(0)}–${activePoint.yhat_upper.toFixed(0)}%)`
-              : "(Observed)"}
-          </span>
-        ) : (
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-            {isSample ? "Preview · Hover or Tab points" : "Hover or Tab points"}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activePoint && activeY !== null ? (
+            <span className="rounded-full bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white">
+              {activePoint.is_forecast ? activePoint.ds.slice(0, 4) : activePoint.ds.slice(0, 7)}:{" "}
+              {activeY.toFixed(1)}%{" "}
+              {activePoint.is_forecast
+                ? `(${activePoint.yhat_lower.toFixed(1)}–${activePoint.yhat_upper.toFixed(1)}%)`
+                : "(Observed)"}
+            </span>
+          ) : (
+            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
+              6-Mo Holdout MAPE: {forecast.holdout_mape.toFixed(2)}%
+            </span>
+          )}
+        </div>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="h-52 w-full overflow-visible select-none"
         role="img"
-        aria-label="Interactive trend forecast chart"
+        aria-label={`Prophet forecast chart for ${forecast.cluster_name}`}
         onMouseLeave={() => setHoveredIdx(null)}
       >
         <defs>
@@ -197,7 +269,7 @@ export function TrendChart({
             d={histPath}
             fill="none"
             stroke="#18181B"
-            strokeWidth={2.4}
+            strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -245,7 +317,7 @@ export function TrendChart({
           const isHovered = hoveredIdx === i;
           return (
             <g
-              key={p.ds}
+              key={`${p.ds}-${i}`}
               tabIndex={0}
               role="button"
               aria-label={`${p.ds.slice(0, 7)}: ${yVal.toFixed(1)}%`}
@@ -254,7 +326,7 @@ export function TrendChart({
               onFocus={() => setHoveredIdx(i)}
               onBlur={() => setHoveredIdx(null)}
             >
-              <circle cx={cx} cy={cy} r={14} fill="transparent" />
+              <circle cx={cx} cy={cy} r={11} fill="transparent" />
               {isHovered && (
                 <circle
                   cx={cx}
@@ -270,22 +342,22 @@ export function TrendChart({
               <circle
                 cx={cx}
                 cy={cy}
-                r={isHovered ? 4.8 : 3.4}
+                r={isHovered ? 4.8 : p.is_forecast ? 3.8 : 2.2}
                 fill={p.is_forecast ? "#F59E0B" : "#18181B"}
                 stroke="#FFFFFF"
-                strokeWidth={1.5}
+                strokeWidth={1.2}
               />
             </g>
           );
         })}
 
         {points.map((p, i) => {
-          if (points.length > 8 && i % 2 !== 0 && i !== points.length - 1) {
+          if (i % tickStep !== 0 && i !== points.length - 1) {
             return null;
           }
           return (
             <text
-              key={`${p.ds}-label`}
+              key={`${p.ds}-${i}-label`}
               x={xFor(i)}
               y={height - 6}
               textAnchor="middle"
@@ -301,9 +373,11 @@ export function TrendChart({
         })}
       </svg>
 
-      <div className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-amber-200/70 bg-amber-50/70 px-3 py-1.5 text-[11px] font-medium text-amber-800">
-        <span>&#9888;</span>
-        <span>Forecast estimate &mdash; not observed data</span>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/70 bg-amber-50/70 px-3 py-1.5 text-[11px] font-medium text-amber-800">
+        <span>
+          Engine: {forecast.engine} &middot; Trajectory: {forecast.trajectory}
+        </span>
+        <span>Dashed segment (2026–2028) shows 80% uncertainty bounds</span>
       </div>
     </div>
   );

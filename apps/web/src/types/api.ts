@@ -1,7 +1,8 @@
-export type DomainId = "fashion" | "automobiles";
+export type DomainId = "fashion" | "cars";
 
 export interface HealthResponse {
   status: "ok" | "degraded";
+  mode: "live" | "mock";
   service: string;
   version: string;
   environment: string;
@@ -24,63 +25,92 @@ export interface DomainsResponse {
   domains: DomainInfo[];
 }
 
-export interface VisualItem {
-  id: number;
-  domain: DomainId;
-  external_id: string;
-  title: string;
-  image_path: string;
-  observed_date: string | null;
-  cluster_id: number | null;
-  is_outlier: boolean;
-  attributes: Record<string, string | number | null>;
-}
-
-export interface SearchMatch {
-  item: VisualItem;
-  score: number;
-}
-
-export interface SearchResponse {
-  domain: DomainId;
-  top_k: number;
-  matches: SearchMatch[];
-}
-
-export interface VisualCluster {
-  id: number;
-  domain: DomainId;
-  cluster_index: number;
+export interface YearlyShare {
+  year: number;
+  share: number;
   label: string;
+}
+
+export interface ClusterTrend {
+  cluster_id: number;
+  name: string;
   item_count: number;
+  exemplar_image_id: number | null;
+  exemplar_url: string | null;
+  silhouette_score: number | null;
+  trajectory: string;
+  yearly_shares: YearlyShare[];
 }
 
-export interface ClustersResponse {
+export interface TrendsResponse {
   domain: DomainId;
-  clusters: VisualCluster[];
+  mode: string;
+  total_images: number;
+  dbscan_noise_count: number;
+  provenance_note: string;
+  clusters: ClusterTrend[];
 }
 
-export interface OutliersResponse {
-  domain: DomainId;
-  outliers: VisualItem[];
-}
-
-export interface ItemsResponse {
-  domain: DomainId;
-  items: VisualItem[];
-}
-
-export interface ForecastPoint {
+export interface MonthlyHistoryPoint {
   ds: string;
-  actual_y: number | null;
+  share: number;
+}
+
+export interface YearlyForecastPoint {
+  year: number;
   yhat: number;
-  yhat_lower: number;
-  yhat_upper: number;
-  is_forecast: boolean;
+  lower: number;
+  upper: number;
 }
 
 export interface ForecastResponse {
   domain: DomainId;
   cluster_id: number;
-  points: ForecastPoint[];
+  cluster_name: string;
+  engine: string;
+  interval_level: string;
+  holdout_mape: number;
+  trajectory: string;
+  history: MonthlyHistoryPoint[];
+  forecasts: YearlyForecastPoint[];
+}
+
+export interface SimilarityClusterMatch {
+  cluster_id: number;
+  name: string;
+  similarity: number;
+  item_count: number;
+  exemplar_image_id: number | null;
+  exemplar_url: string | null;
+}
+
+export interface SimilarityResponse {
+  domain: DomainId;
+  top_k: number;
+  matches: SimilarityClusterMatch[];
+}
+
+export interface CatalogItem {
+  id: number;
+  item_id: string;
+  domain: DomainId;
+  path: string;
+  image_url: string;
+  taken_on: string;
+  embed_index: number;
+  title: string;
+  category: string | null;
+  style: string | null;
+  cluster_id: number | null;
+  dbscan_cluster_id: number | null;
+  is_outlier: boolean;
+  metadata: Record<string, unknown>;
+}
+
+export interface CatalogResponse {
+  domain: DomainId;
+  total: number;
+  limit: number;
+  offset: number;
+  items: CatalogItem[];
 }

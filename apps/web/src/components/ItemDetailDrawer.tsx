@@ -1,21 +1,23 @@
 "use client";
 
-import type { VisualItem } from "@/types/api";
+import Link from "next/link";
+
+import { resolveApiMediaUrl } from "@/lib/config";
+import type { CatalogItem } from "@/types/api";
 
 interface ItemDetailDrawerProps {
-  item: VisualItem | null;
+  item: CatalogItem | null;
+  buildHref: (path: string) => string;
   onClose: () => void;
-  onFindSimilar: (item: VisualItem) => void;
-  onViewForecast: (clusterId: number) => void;
 }
 
 export function ItemDetailDrawer({
   item,
+  buildHref,
   onClose,
-  onFindSimilar,
-  onViewForecast,
 }: ItemDetailDrawerProps) {
   if (!item) return null;
+  const imgSrc = resolveApiMediaUrl(item.image_url);
 
   return (
     <div
@@ -50,69 +52,90 @@ export function ItemDetailDrawer({
           </div>
 
           <div className="mt-4 overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-50">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.image_path}
-              alt={item.title}
-              className="h-60 w-full object-cover"
-            />
+            {imgSrc && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={imgSrc}
+                alt={item.title}
+                className="h-60 w-full object-cover"
+              />
+            )}
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700">
-              ID: {item.external_id}
+              {item.item_id}
             </span>
             {item.cluster_id !== null && (
               <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                Cluster #{item.cluster_id}
+                K-Means Cluster #{item.cluster_id}
               </span>
             )}
             {item.is_outlier && (
               <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700">
-                DBSCAN Outlier
+                DBSCAN Noise (-1)
               </span>
             )}
+            <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700">
+              Date: {item.taken_on}
+            </span>
           </div>
 
           <div className="mt-5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              Normalized Metadata
+              Dataset Manifest Metadata
             </h3>
             <dl className="mt-2 divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-neutral-50/50 text-xs">
-              {Object.entries(item.attributes).map(([key, val]) => (
-                <div
-                  key={key}
-                  className="flex items-center justify-between px-3.5 py-2"
-                >
-                  <dt className="capitalize text-neutral-500">
-                    {key.replace(/_/g, " ")}
-                  </dt>
-                  <dd className="font-semibold capitalize text-neutral-900">
-                    {val ?? "—"}
-                  </dd>
-                </div>
-              ))}
+              <div className="flex items-center justify-between px-3.5 py-2">
+                <dt className="text-neutral-500">Category</dt>
+                <dd className="font-semibold capitalize text-neutral-900">
+                  {item.category ?? "—"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2">
+                <dt className="text-neutral-500">Style</dt>
+                <dd className="font-semibold capitalize text-neutral-900">
+                  {item.style ?? "—"}
+                </dd>
+              </div>
+              {Object.entries(item.metadata)
+                .slice(0, 8)
+                .map(([key, val]) => (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-4 px-3.5 py-2"
+                  >
+                    <dt className="capitalize text-neutral-500">
+                      {key.replace(/_/g, " ")}
+                    </dt>
+                    <dd className="truncate font-semibold text-neutral-900">
+                      {val !== null && val !== undefined && String(val).trim()
+                        ? String(val)
+                        : "—"}
+                    </dd>
+                  </div>
+                ))}
             </dl>
           </div>
         </div>
 
         <div className="mt-6 flex flex-col gap-2.5 border-t border-neutral-100 pt-4">
-          <button
-            type="button"
-            onClick={() => onFindSimilar(item)}
-            className="w-full rounded-full bg-[#F5B82E] py-2.5 text-xs font-semibold text-neutral-950 transition-colors hover:bg-amber-300"
-          >
-            Find Similar in Lens Scan
-          </button>
           {item.cluster_id !== null && (
-            <button
-              type="button"
-              onClick={() => onViewForecast(item.cluster_id!)}
-              className="w-full rounded-full border border-neutral-300 bg-white py-2.5 text-xs font-semibold text-neutral-800 transition-colors hover:bg-neutral-50"
+            <Link
+              href={buildHref(`/clusters/${item.cluster_id}`)}
+              onClick={onClose}
+              className="w-full rounded-full bg-amber-400 py-2.5 text-center text-xs font-semibold text-neutral-950 transition-colors hover:bg-amber-300"
             >
-              View Cluster Trend Forecast &rarr;
-            </button>
+              Open Cluster #{item.cluster_id} Detail &rarr;
+            </Link>
           )}
+          <Link
+            href={buildHref("/lens-scan")}
+            onClick={onClose}
+            className="w-full rounded-full border border-neutral-300 bg-white py-2.5 text-center text-xs font-semibold text-neutral-800 transition-colors hover:bg-neutral-50"
+          >
+            Go to Lens Scan
+          </Link>
         </div>
       </div>
     </div>

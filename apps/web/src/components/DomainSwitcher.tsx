@@ -11,7 +11,7 @@ interface DomainSwitcherProps {
 
 const DOMAIN_OPTIONS: { id: DomainId; label: string }[] = [
   { id: "fashion", label: "Fashion" },
-  { id: "automobiles", label: "Automobiles" },
+  { id: "cars", label: "Cars" },
 ];
 
 export function DomainSwitcher({

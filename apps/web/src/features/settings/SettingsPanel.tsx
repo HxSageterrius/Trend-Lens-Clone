@@ -40,8 +40,8 @@ export function SettingsPanel({
             </p>
             <p className="mt-1 text-xs font-semibold text-neutral-900">
               {health
-                ? `${health.status.toUpperCase()} · DB: ${health.database}`
-                : "Offline"}
+                ? `${health.status.toUpperCase()} (${health.mode}) · DB: ${health.database}`
+                : "Offline — Start FastAPI on :8000"}
             </p>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function SettingsPanel({
             Default Active Domain
           </p>
           <div className="mt-2 flex gap-2">
-            {(["fashion", "automobiles"] as const).map((id) => (
+            {(["fashion", "cars"] as const).map((id) => (
               <button
                 key={id}
                 type="button"
@@ -62,7 +62,7 @@ export function SettingsPanel({
                     : "border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                 }`}
               >
-                {id === "fashion" ? "Fashion & Clothing" : "Automobiles"}
+                {id === "fashion" ? "Fashion" : "Cars"}
               </button>
             ))}
           </div>

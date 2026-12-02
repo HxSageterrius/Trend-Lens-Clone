@@ -1,17 +1,19 @@
 import { appConfig } from "@/lib/config";
 import type {
-  ClustersResponse,
+  CatalogResponse,
   DomainId,
   DomainsResponse,
   ForecastResponse,
   HealthResponse,
-  ItemsResponse,
-  OutliersResponse,
-  SearchResponse,
+  SimilarityResponse,
+  TrendsResponse,
 } from "@/types/api";
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${appConfig.apiBaseUrl}${path}`, init);
+  const response = await fetch(`${appConfig.apiBaseUrl}${path}`, {
+    ...init,
+    cache: "no-store",
+  });
   if (!response.ok) {
     let detail = `Request failed (${response.status})`;
     try {
@@ -28,37 +30,49 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 export const apiClient = {
   getHealth: () => fetchJson<HealthResponse>("/health"),
   getDomains: () => fetchJson<DomainsResponse>("/domains"),
-  getClusters: (domain: DomainId) =>
-    fetchJson<ClustersResponse>(`/${domain}/clusters`),
-  getOutliers: (domain: DomainId) =>
-    fetchJson<OutliersResponse>(`/${domain}/outliers`),
-  getItems: (
-    domain: DomainId,
-    params?: { q?: string; attrKey?: string; attrVal?: string }
-  ) => {
-    const sp = new URLSearchParams();
-    if (params?.q) sp.set("q", params.q);
-    if (params?.attrKey && params?.attrVal) {
-      sp.set("attr_key", params.attrKey);
-      sp.set("attr_val", params.attrVal);
-    }
-    const qs = sp.toString();
-    return fetchJson<ItemsResponse>(`/${domain}/items${qs ? `?${qs}` : ""}`);
-  },
+  getTrends: (domain: DomainId) =>
+    fetchJson<TrendsResponse>(`/trends?domain=${encodeURIComponent(domain)}`),
   getForecast: (domain: DomainId, clusterId: number) =>
-    fetchJson<ForecastResponse>(`/${domain}/forecasts/${clusterId}`),
-  searchSimilar: (domain: DomainId, file: File, topK = 6) => {
+    fetchJson<ForecastResponse>(
+      `/forecast?domain=${encodeURIComponent(domain)}&cluster_id=${clusterId}`
+    ),
+  getCatalog: (
+    domain: DomainId,
+    params?: {
+      clusterId?: number | null;
+      q?: string;
+      outlier?: boolean | null;
+      limit?: number;
+      offset?: number;
+    }
+  ) => {
+    const sp = new URLSearchParams({ domain });
+    if (params?.clusterId !== undefined && params.clusterId !== null) {
+      sp.set("cluster_id", String(params.clusterId));
+    }
+    if (params?.q?.trim()) {
+      sp.set("q", params.q.trim());
+    }
+    if (params?.outlier !== undefined && params.outlier !== null) {
+      sp.set("outlier", String(params.outlier));
+    }
+    if (params?.limit !== undefined) {
+      sp.set("limit", String(params.limit));
+    }
+    if (params?.offset !== undefined) {
+      sp.set("offset", String(params.offset));
+    }
+    return fetchJson<CatalogResponse>(`/catalog?${sp.toString()}`);
+  },
+  postSimilarity: (domain: DomainId, file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return fetchJson<SearchResponse>(`/${domain}/search?top_k=${topK}`, {
-      method: "POST",
-      body,
-    });
+    return fetchJson<SimilarityResponse>(
+      `/similarity?domain=${encodeURIComponent(domain)}`,
+      {
+        method: "POST",
+        body,
+      }
+    );
   },
-  searchByUrl: (domain: DomainId, imageUrl: string, topK = 6) =>
-    fetchJson<SearchResponse>(`/${domain}/search-url`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image_url: imageUrl, top_k: topK }),
-    }),
 };
