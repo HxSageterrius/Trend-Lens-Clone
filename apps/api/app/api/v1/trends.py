@@ -1,175 +1,91 @@
-"""Domain-agnostic trend discovery, visual search, and forecasting endpoints."""
+"""SRS v1.3 Section 3.3 REST endpoints (/trends, /forecast, /similarity, /images, /catalog)."""
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
-import numpy as np
-from numpy.typing import NDArray
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import VisualItem
-from app.db.seed_data import get_seed_embeddings
 from app.db.session import get_db_session
 from app.schemas.trends import (
-    ClusterOut,
-    ClustersResponse,
-    ForecastPointOut,
+    CatalogResponse,
     ForecastResponse,
-    ItemsResponse,
-    OutliersResponse,
-    SearchMatchOut,
-    SearchResponse,
-    SearchUrlRequest,
-    VisualItemOut,
+    SimilarityResponse,
+    TrendsResponse,
 )
 from app.services.trend_service import (
-    extract_query_embedding_from_bytes,
-    fetch_image_bytes_from_url,
-    get_cluster_forecasts,
-    list_domain_clusters,
-    list_domain_items,
-    list_domain_outliers,
-    rank_items_by_embedding,
-    resolve_domain_adapter,
+    get_catalog_items,
+    get_cluster_forecast_detail,
+    get_trends_summary,
+    resolve_image_disk_path,
+    search_similar_clusters,
     validate_image_upload,
 )
 
-router = APIRouter(prefix="/{domain}", tags=["trends"])
+router = APIRouter(tags=["srs-api"])
 
 
-async def load_domain_candidates(
-    session: AsyncSession, domain: str
-) -> tuple[list[VisualItem], NDArray[np.float32]]:
-    """Load catalog items and deterministic embeddings for similarity search."""
-    items = await list_domain_items(session, domain=domain, limit=200, offset=0)
-    return items, get_seed_embeddings(items)
-
-
-def _build_search_response(
-    domain: str,
-    image_bytes: bytes,
-    items: list[VisualItem],
-    embeddings: NDArray[np.float32],
-    top_k: int,
-) -> SearchResponse:
-    if not items or embeddings.shape[0] == 0:
-        return SearchResponse(domain=domain, top_k=top_k, matches=[])
-
-    query_embedding = extract_query_embedding_from_bytes(image_bytes)
-    ranked = rank_items_by_embedding(query_embedding, embeddings, items, top_k=top_k)
-    matches = [
-        SearchMatchOut(item=VisualItemOut.model_validate(item), score=score)
-        for item, score in ranked
-    ]
-    return SearchResponse(domain=domain, top_k=top_k, matches=matches)
-
-
-@router.post("/search", response_model=SearchResponse, summary="Visual similarity search")
-async def search_similar(
-    domain: str,
-    file: UploadFile = File(...),
-    top_k: int = Query(default=10, ge=1, le=50),
+@router.get("/trends", response_model=TrendsResponse, summary="Clusters with yearly shares and labels")
+async def get_trends(
+    domain: str = Query(..., description="Target domain: 'fashion' or 'cars'"),
     session: AsyncSession = Depends(get_db_session),
-) -> SearchResponse:
-    """Upload a reference image and retrieve top-k visually similar items in the domain."""
-    resolve_domain_adapter(domain)
-    settings = get_settings()
-    image_bytes = await validate_image_upload(file, settings.max_upload_size_mb)
-    items, embeddings = await load_domain_candidates(session, domain)
-    return _build_search_response(domain, image_bytes, items, embeddings, top_k)
+) -> TrendsResponse:
+    """Return clusters with yearly shares, trajectory labels, and DBSCAN noise summary."""
+    return await get_trends_summary(session, domain, get_settings())
+
+
+@router.get("/forecast", response_model=ForecastResponse, summary="Monthly history and Prophet forecast")
+async def get_forecast(
+    domain: str = Query(..., description="Target domain: 'fashion' or 'cars'"),
+    cluster_id: int = Query(..., ge=0, description="Target K-Means cluster_id"),
+    session: AsyncSession = Depends(get_db_session),
+) -> ForecastResponse:
+    """Return monthly history, yearly 2026-2028 Prophet forecast (80% interval), and holdout MAPE."""
+    return await get_cluster_forecast_detail(session, domain, cluster_id)
 
 
 @router.post(
-    "/search-url",
-    response_model=SearchResponse,
-    summary="Visual similarity search from image URL",
+    "/similarity",
+    response_model=SimilarityResponse,
+    summary="Top-3 visually similar clusters",
 )
-async def search_similar_by_url(
-    domain: str,
-    payload: SearchUrlRequest,
+async def post_similarity(
+    domain: str = Query(..., description="Target domain: 'fashion' or 'cars'"),
+    file: UploadFile = File(...),
     session: AsyncSession = Depends(get_db_session),
-) -> SearchResponse:
-    """Fetch a remote image URL server-side and rank visually similar items."""
-    resolve_domain_adapter(domain)
+) -> SimilarityResponse:
+    """Embed uploaded image (<= 5 MB) with CLIP ViT-B/32 and return Top-3 similar clusters."""
     settings = get_settings()
-    image_bytes = fetch_image_bytes_from_url(payload.image_url, settings.max_upload_size_mb)
-    items, embeddings = await load_domain_candidates(session, domain)
-    return _build_search_response(domain, image_bytes, items, embeddings, payload.top_k)
+    image_bytes = await validate_image_upload(file, settings.max_upload_size_mb)
+    return await search_similar_clusters(session, domain, image_bytes, settings)
 
 
-@router.get("/items", response_model=ItemsResponse, summary="List visual catalog items")
-async def get_items(
-    domain: str,
-    q: str | None = Query(default=None),
-    attr_key: str | None = Query(default=None),
-    attr_val: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
+@router.get("/images/{image_id}", summary="Serve catalog image by database ID")
+async def get_image(
+    image_id: int,
+    session: AsyncSession = Depends(get_db_session),
+) -> FileResponse:
+    """Serve stored catalogue image file from disk by its PostgreSQL `images.id`."""
+    disk_path = await resolve_image_disk_path(session, image_id)
+    return FileResponse(path=disk_path)
+
+
+@router.get("/catalog", response_model=CatalogResponse, summary="Paginated catalog items")
+async def get_catalog(
+    domain: str = Query(..., description="Target domain: 'fashion' or 'cars'"),
+    cluster_id: int | None = Query(default=None, description="Optional K-Means cluster filter"),
+    q: str | None = Query(default=None, description="Optional search text filter"),
+    outlier: bool | None = Query(default=None, description="Filter by DBSCAN outlier flag"),
+    limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(get_db_session),
-) -> ItemsResponse:
-    """List catalog items for the specified domain with optional search and attribute filters."""
-    resolve_domain_adapter(domain)
-    items = await list_domain_items(
+) -> CatalogResponse:
+    """Return paginated catalogue items (`limit` 1-100) filterable by domain and cluster."""
+    return await get_catalog_items(
         session,
         domain=domain,
+        cluster_id=cluster_id,
         q=q,
-        attr_key=attr_key,
-        attr_val=attr_val,
+        outlier=outlier,
         limit=limit,
         offset=offset,
-    )
-    return ItemsResponse(
-        domain=domain,
-        items=[VisualItemOut.model_validate(item) for item in items],
-    )
-
-
-@router.get("/clusters", response_model=ClustersResponse, summary="List visual clusters")
-async def get_clusters(
-    domain: str,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    session: AsyncSession = Depends(get_db_session),
-) -> ClustersResponse:
-    """List K-Means visual clusters for the specified domain."""
-    resolve_domain_adapter(domain)
-    clusters = await list_domain_clusters(session, domain, limit=limit, offset=offset)
-    return ClustersResponse(
-        domain=domain,
-        clusters=[ClusterOut.model_validate(c) for c in clusters],
-    )
-
-
-@router.get("/outliers", response_model=OutliersResponse, summary="List visual outliers")
-async def get_outliers(
-    domain: str,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    session: AsyncSession = Depends(get_db_session),
-) -> OutliersResponse:
-    """List DBSCAN-flagged emerging or anomalous visual items for the domain."""
-    resolve_domain_adapter(domain)
-    outliers = await list_domain_outliers(session, domain, limit=limit, offset=offset)
-    return OutliersResponse(
-        domain=domain,
-        outliers=[VisualItemOut.model_validate(item) for item in outliers],
-    )
-
-
-@router.get(
-    "/forecasts/{cluster_id}",
-    response_model=ForecastResponse,
-    summary="Get cluster trend forecast",
-)
-async def get_forecast(
-    domain: str,
-    cluster_id: int,
-    session: AsyncSession = Depends(get_db_session),
-) -> ForecastResponse:
-    """Return historical series and Prophet forecast for a visual cluster."""
-    resolve_domain_adapter(domain)
-    points = await get_cluster_forecasts(session, domain, cluster_id)
-    return ForecastResponse(
-        domain=domain,
-        cluster_id=cluster_id,
-        points=[ForecastPointOut.model_validate(pt) for pt in points],
     )

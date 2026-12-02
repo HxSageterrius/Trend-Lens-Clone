@@ -1,10 +1,9 @@
-"""Domain-agnostic orchestration services for search, clusters, outliers, and forecasts."""
+"""Honest SRS v1.3 services for catalog, trends, forecasts, similarity, and image serving."""
 
-import logging
+from collections import defaultdict
+from datetime import date
+from functools import lru_cache
 from pathlib import Path
-import tempfile
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 
 from fastapi import HTTPException, UploadFile, status
 import numpy as np
@@ -13,25 +12,47 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import TrendForecast, VisualCluster, VisualItem
-from app.db.seed_data import (
-    compute_bytes_signature,
-    get_seed_clusters,
-    get_seed_forecasts,
-    get_seed_items,
+from app.core.config import REPO_ROOT, Settings, get_settings
+from app.db.models import (
+    ClusterRecord,
+    ForecastRecord,
+    ImageClusterRecord,
+    ImageRecord,
+    TrendRecord,
 )
 from app.domains.base import DomainAdapter
 from app.domains.registry import get_domain_registry
-from trendlens_ml.embeddings import ClipEmbeddingExtractor
-from trendlens_ml.retrieval import CosineRetriever
-
-logger = logging.getLogger(__name__)
+from app.schemas.trends import (
+    CatalogItemOut,
+    CatalogResponse,
+    ClusterTrendOut,
+    ForecastResponse,
+    MonthlyHistoryPointOut,
+    SimilarityClusterMatchOut,
+    SimilarityResponse,
+    TrendsResponse,
+    YearlyForecastPointOut,
+    YearlyShareOut,
+)
+from trendlens_ml.embeddings import ClipEmbeddingExtractor, l2_normalize
 
 ALLOWED_IMAGE_TYPES: frozenset[str] = frozenset({"image/jpeg", "image/png", "image/webp"})
 
+PROVENANCE_DISCLOSURES: dict[str, str] = {
+    "fashion": (
+        "Fashion catalogue (79 images: 43 project-assembled stock images with hand-authored "
+        "DeepFashion2-schema annotations + 36 FSH images). Timestamps are deterministically "
+        "simulated across 60 months (2021-01 to 2025-12, seed 42)."
+    ),
+    "cars": (
+        "Cars catalogue (45 images, Stanford Cars academic subset, 1993-2012 models). "
+        "Model years are parsed from filenames; month and day are deterministically simulated."
+    ),
+}
+
 
 def resolve_domain_adapter(domain: str) -> DomainAdapter:
-    """Resolve a registered DomainAdapter or raise HTTP 404."""
+    """Resolve a registered DomainAdapter ('fashion' | 'cars') or raise HTTP 404."""
     registry = get_domain_registry()
     try:
         return registry.get(domain)
@@ -43,7 +64,7 @@ def resolve_domain_adapter(domain: str) -> DomainAdapter:
 
 
 async def validate_image_upload(file: UploadFile, max_upload_size_mb: int) -> bytes:
-    """Validate uploaded image MIME type and byte size."""
+    """Validate uploaded query image MIME type and 5 MB limit (FR-4.2, NFR-7)."""
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -64,179 +85,441 @@ async def validate_image_upload(file: UploadFile, max_upload_size_mb: int) -> by
     return content
 
 
-def fetch_image_bytes_from_url(image_url: str, max_upload_size_mb: int) -> bytes:
-    """Fetch image bytes from an HTTP(S) URL with basic scheme and size validation."""
-    parsed = urlparse(image_url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only valid http:// or https:// image URLs are supported.",
-        )
-    req = Request(image_url, headers={"User-Agent": "TrendLens/2.0"})
-    max_bytes = max_upload_size_mb * 1024 * 1024
+@lru_cache
+def _get_clip_extractor(model_name: str) -> ClipEmbeddingExtractor:
+    """Keep CLIP ViT-B/32 loaded in memory across requests (NFR-1)."""
+    return ClipEmbeddingExtractor(model_name=model_name, device="cpu")
+
+
+def extract_query_clip_embedding(image_bytes: bytes, settings: Settings) -> NDArray[np.float32]:
+    """Embed uploaded query image using the same CLIP ViT-B/32 model as the catalogue."""
     try:
-        with urlopen(req, timeout=8) as resp:  # noqa: S310 — scheme validated above
-            content = resp.read(max_bytes + 1)
+        extractor = _get_clip_extractor(settings.clip_model_name)
+        return extractor.extract_bytes(image_bytes)
     except Exception as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Could not fetch image from URL: {exc}",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"CLIP embedding extractor unavailable: {exc}",
         ) from exc
 
-    if not content:
+
+def load_domain_clip_matrix(domain: str, settings: Settings) -> NDArray[np.float32]:
+    """Load persisted 512-dim CLIP .npy matrix or raise 503 if unavailable (FR-4.3)."""
+    npy_path = settings.datasets_dir / "processed" / f"{domain}_clip_embeddings.npy"
+    if not npy_path.is_file():
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Fetched image URL returned empty content.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"No CLIP embeddings found for domain '{domain}'. Run ml/run_pipeline.py first.",
         )
-    if len(content) > max_bytes:
+    matrix = np.load(npy_path).astype(np.float32)
+    if matrix.ndim != 2 or matrix.shape[0] == 0:
         raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Remote image exceeds maximum size of {max_upload_size_mb} MB.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"CLIP embedding matrix for '{domain}' is empty or invalid.",
         )
-    return content
+    return l2_normalize(matrix)
 
 
-def extract_query_embedding_from_bytes(
-    image_bytes: bytes,
-    model_name: str = "ViT-B-32",
-    pretrained: str = "laion2b_s34b_b79k",
-    device: str = "auto",
-) -> NDArray[np.float32]:
-    """Extract CLIP embedding when available, falling back to deterministic byte signature."""
+def _raise_db_unavailable(exc: Exception) -> None:
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=f"Database unavailable — check PostgreSQL and run migrations/pipeline ({exc}).",
+    ) from exc
+
+
+async def get_trends_summary(
+    session: AsyncSession, domain: str, settings: Settings
+) -> TrendsResponse:
+    """Return clusters, yearly shares, trajectory labels, and DBSCAN noise stats from PostgreSQL."""
+    resolve_domain_adapter(domain)
     try:
-        extractor = ClipEmbeddingExtractor(
-            model_name=model_name,
-            pretrained=pretrained,
-            device=device,
+        clusters = list(
+            (
+                await session.execute(
+                    select(ClusterRecord)
+                    .where(ClusterRecord.domain == domain)
+                    .order_by(ClusterRecord.cluster_id.asc())
+                )
+            )
+            .scalars()
+            .all()
         )
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=True) as tmp:
-            tmp.write(image_bytes)
-            tmp.flush()
-            return extractor.extract_image(Path(tmp.name))
-    except ImportError:
-        return compute_bytes_signature(image_bytes)
-
-
-def rank_items_by_embedding(
-    query_embedding: NDArray[np.float32],
-    candidate_embeddings: NDArray[np.float32],
-    items: list[VisualItem],
-    top_k: int,
-) -> list[tuple[VisualItem, float]]:
-    """Rank domain items using CosineRetriever."""
-    if not items or candidate_embeddings.shape[0] == 0:
-        return []
-    retriever = CosineRetriever(candidate_embeddings)
-    matches = retriever.search(query_embedding, top_k=top_k)
-    return [(items[m.index], m.score) for m in matches]
-
-
-async def list_domain_clusters(
-    session: AsyncSession, domain: str, limit: int = 50, offset: int = 0
-) -> list[VisualCluster]:
-    """Fetch K-Means visual clusters for a domain, falling back to seed data if DB is unavailable."""
-    stmt = (
-        select(VisualCluster)
-        .where(VisualCluster.domain == domain)
-        .order_by(VisualCluster.item_count.desc(), VisualCluster.id.asc())
-        .limit(limit)
-        .offset(offset)
-    )
-    try:
-        result = await session.execute(stmt)
-        rows = list(result.scalars().all())
-        if rows:
-            return rows
+        images = list(
+            (
+                await session.execute(
+                    select(ImageRecord)
+                    .where(ImageRecord.domain == domain)
+                    .order_by(ImageRecord.embed_index.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assignments = list(
+            (
+                await session.execute(
+                    select(ImageClusterRecord)
+                    .join(ImageRecord, ImageClusterRecord.image_id == ImageRecord.id)
+                    .where(ImageRecord.domain == domain)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        trends = list(
+            (
+                await session.execute(
+                    select(TrendRecord)
+                    .where(TrendRecord.domain == domain)
+                    .order_by(TrendRecord.cluster_id.asc(), TrendRecord.year.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
     except (SQLAlchemyError, OSError) as exc:
-        logger.warning("Database unavailable while listing clusters for %s: %s", domain, exc)
+        _raise_db_unavailable(exc)
 
-    seeded = [c for c in get_seed_clusters() if c.domain == domain]
-    return seeded[offset : offset + limit]
+    kmeans_counts: dict[int, int] = defaultdict(int)
+    dbscan_noise_count = 0
+    for row in assignments:
+        if row.algo == "kmeans":
+            kmeans_counts[row.cluster_id] += 1
+        elif row.algo == "dbscan" and row.cluster_id == -1:
+            dbscan_noise_count += 1
+
+    trends_by_cluster: dict[int, list[YearlyShareOut]] = defaultdict(list)
+    for t in trends:
+        trends_by_cluster[t.cluster_id].append(
+            YearlyShareOut(year=t.year, share=t.share, label=t.label)
+        )
+
+    out_clusters: list[ClusterTrendOut] = []
+    for c in clusters:
+        c_trends = trends_by_cluster.get(c.cluster_id, [])
+        latest_label = c_trends[-1].label if c_trends else "Stable"
+        out_clusters.append(
+            ClusterTrendOut(
+                cluster_id=c.cluster_id,
+                name=c.name,
+                item_count=kmeans_counts.get(c.cluster_id, 0),
+                exemplar_image_id=c.exemplar_image_id,
+                exemplar_url=f"/images/{c.exemplar_image_id}" if c.exemplar_image_id else None,
+                silhouette_score=c.silhouette_score,
+                trajectory=latest_label,
+                yearly_shares=c_trends,
+            )
+        )
+
+    return TrendsResponse(
+        domain=domain,
+        mode=settings.trendlens_mode,
+        total_images=len(images),
+        dbscan_noise_count=dbscan_noise_count,
+        provenance_note=PROVENANCE_DISCLOSURES.get(domain, ""),
+        clusters=out_clusters,
+    )
 
 
-async def list_domain_items(
+async def get_cluster_forecast_detail(
+    session: AsyncSession, domain: str, cluster_id: int
+) -> ForecastResponse:
+    """Return monthly history + Prophet 2026-2028 yearly forecast + holdout MAPE."""
+    resolve_domain_adapter(domain)
+    try:
+        cluster = (
+            await session.execute(
+                select(ClusterRecord).where(
+                    ClusterRecord.domain == domain,
+                    ClusterRecord.cluster_id == cluster_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if cluster is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Cluster {cluster_id} not found for domain '{domain}'.",
+            )
+
+        forecast_rows = list(
+            (
+                await session.execute(
+                    select(ForecastRecord)
+                    .where(
+                        ForecastRecord.domain == domain,
+                        ForecastRecord.cluster_id == cluster_id,
+                    )
+                    .order_by(ForecastRecord.year.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        trend_rows = list(
+            (
+                await session.execute(
+                    select(TrendRecord)
+                    .where(
+                        TrendRecord.domain == domain,
+                        TrendRecord.cluster_id == cluster_id,
+                    )
+                    .order_by(TrendRecord.year.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        img_rows = list(
+            (
+                await session.execute(
+                    select(ImageRecord.taken_on, ImageClusterRecord.cluster_id)
+                    .join(ImageClusterRecord, ImageRecord.id == ImageClusterRecord.image_id)
+                    .where(
+                        ImageRecord.domain == domain,
+                        ImageClusterRecord.algo == "kmeans",
+                    )
+                )
+            ).all()
+        )
+    except HTTPException:
+        raise
+    except (SQLAlchemyError, OSError) as exc:
+        _raise_db_unavailable(exc)
+
+    monthly_totals: dict[date, int] = defaultdict(int)
+    monthly_cluster: dict[date, int] = defaultdict(int)
+    for taken_on, cid in img_rows:
+        m = date(taken_on.year, taken_on.month, 1)
+        monthly_totals[m] += 1
+        if cid == cluster_id:
+            monthly_cluster[m] += 1
+
+    history = [
+        MonthlyHistoryPointOut(
+            ds=m,
+            share=round((monthly_cluster[m] / monthly_totals[m]) * 100.0, 2),
+        )
+        for m in sorted(monthly_totals.keys())
+    ]
+
+    holdout_mape = forecast_rows[0].holdout_mape if forecast_rows else 0.0
+    engine = forecast_rows[0].engine if forecast_rows else "Prophet"
+    trajectory = trend_rows[-1].label if trend_rows else "Stable"
+
+    return ForecastResponse(
+        domain=domain,
+        cluster_id=cluster_id,
+        cluster_name=cluster.name,
+        engine=engine,
+        interval_level="80%",
+        holdout_mape=round(holdout_mape, 2),
+        trajectory=trajectory,
+        history=history,
+        forecasts=[
+            YearlyForecastPointOut(
+                year=r.year,
+                yhat=round(r.yhat, 2),
+                lower=round(r.lower, 2),
+                upper=round(r.upper, 2),
+            )
+            for r in forecast_rows
+        ],
+    )
+
+
+async def get_catalog_items(
     session: AsyncSession,
     domain: str,
+    cluster_id: int | None = None,
     q: str | None = None,
-    attr_key: str | None = None,
-    attr_val: str | None = None,
-    is_outlier: bool | None = None,
-    limit: int = 50,
+    outlier: bool | None = None,
+    limit: int = 24,
     offset: int = 0,
-) -> list[VisualItem]:
-    """Fetch visual items for a domain with optional search and attribute filters."""
-    stmt = select(VisualItem).where(VisualItem.domain == domain).order_by(VisualItem.id.asc())
+) -> CatalogResponse:
+    """Return paginated catalog items (`limit` 1-100) from PostgreSQL (FR-1.3)."""
+    resolve_domain_adapter(domain)
     try:
-        rows = list((await session.execute(stmt)).scalars().all())
-    except (SQLAlchemyError, OSError) as exc:
-        logger.warning("Database unavailable while listing items for %s: %s", domain, exc)
-        rows = []
-
-    if not rows:
-        rows = [item for item in get_seed_items() if item.domain == domain]
-
-    if is_outlier is not None:
-        rows = [item for item in rows if item.is_outlier is is_outlier]
-    if q:
-        needle = q.strip().lower()
-        rows = [
-            item
-            for item in rows
-            if needle in item.title.lower()
-            or needle in item.external_id.lower()
-            or any(needle in str(v).lower() for v in item.attributes.values() if v is not None)
-        ]
-    if attr_key and attr_val:
-        target = attr_val.strip().lower()
-        rows = [
-            item
-            for item in rows
-            if str(item.attributes.get(attr_key, "")).strip().lower() == target
-        ]
-
-    return rows[offset : offset + limit]
-
-
-async def list_domain_outliers(
-    session: AsyncSession, domain: str, limit: int = 50, offset: int = 0
-) -> list[VisualItem]:
-    """Fetch DBSCAN-flagged outlier items for a domain."""
-    return await list_domain_items(
-        session, domain=domain, is_outlier=True, limit=limit, offset=offset
-    )
-
-
-async def get_cluster_forecasts(
-    session: AsyncSession, domain: str, cluster_id: int
-) -> list[TrendForecast]:
-    """Fetch historical and Prophet-forecasted points for a domain cluster."""
-    try:
-        cluster_stmt = select(VisualCluster).where(
-            VisualCluster.id == cluster_id,
-            VisualCluster.domain == domain,
-        )
-        cluster = (await session.execute(cluster_stmt)).scalar_one_or_none()
-        if cluster is not None:
-            stmt = (
-                select(TrendForecast)
-                .where(TrendForecast.domain == domain, TrendForecast.cluster_id == cluster_id)
-                .order_by(TrendForecast.ds.asc())
+        images = list(
+            (
+                await session.execute(
+                    select(ImageRecord)
+                    .where(ImageRecord.domain == domain)
+                    .order_by(ImageRecord.id.asc())
+                )
             )
-            rows = list((await session.execute(stmt)).scalars().all())
-            if rows:
-                return rows
+            .scalars()
+            .all()
+        )
+        assignments = list(
+            (
+                await session.execute(
+                    select(ImageClusterRecord)
+                    .join(ImageRecord, ImageClusterRecord.image_id == ImageRecord.id)
+                    .where(ImageRecord.domain == domain)
+                )
+            )
+            .scalars()
+            .all()
+        )
     except (SQLAlchemyError, OSError) as exc:
-        logger.warning("Database unavailable while fetching forecasts for %s: %s", domain, exc)
+        _raise_db_unavailable(exc)
 
-    seeded_cluster = next(
-        (c for c in get_seed_clusters() if c.id == cluster_id and c.domain == domain),
-        None,
-    )
-    if seeded_cluster is None:
+    kmeans_map: dict[int, int] = {}
+    dbscan_map: dict[int, int] = {}
+    for row in assignments:
+        if row.algo == "kmeans":
+            kmeans_map[row.image_id] = row.cluster_id
+        elif row.algo == "dbscan":
+            dbscan_map[row.image_id] = row.cluster_id
+
+    serialized: list[CatalogItemOut] = []
+    for img in images:
+        km_cid = kmeans_map.get(img.id)
+        db_cid = dbscan_map.get(img.id)
+        is_out = db_cid == -1
+
+        if cluster_id is not None and km_cid != cluster_id:
+            continue
+        if outlier is not None and is_out is not outlier:
+            continue
+        if q:
+            needle = q.strip().lower()
+            haystack = " ".join(
+                [
+                    img.title,
+                    img.item_id,
+                    img.category or "",
+                    img.style or "",
+                    *(str(v) for v in img.metadata_json.values()),
+                ]
+            ).lower()
+            if needle not in haystack:
+                continue
+
+        serialized.append(
+            CatalogItemOut(
+                id=img.id,
+                item_id=img.item_id,
+                domain=img.domain,
+                path=img.path,
+                image_url=f"/images/{img.id}",
+                taken_on=img.taken_on,
+                embed_index=img.embed_index,
+                title=img.title,
+                category=img.category,
+                style=img.style,
+                cluster_id=km_cid,
+                dbscan_cluster_id=db_cid,
+                is_outlier=is_out,
+                metadata=img.metadata_json,
+            )
+        )
+
+    total = len(serialized)
+    page = serialized[offset : offset + limit]
+    return CatalogResponse(domain=domain, total=total, limit=limit, offset=offset, items=page)
+
+
+async def search_similar_clusters(
+    session: AsyncSession,
+    domain: str,
+    image_bytes: bytes,
+    settings: Settings,
+) -> SimilarityResponse:
+    """Embed query with CLIP and return Top-3 visually similar clusters (FR-4.1, FR-4.3)."""
+    resolve_domain_adapter(domain)
+    matrix = load_domain_clip_matrix(domain, settings)
+
+    try:
+        clusters = list(
+            (
+                await session.execute(
+                    select(ClusterRecord)
+                    .where(ClusterRecord.domain == domain)
+                    .order_by(ClusterRecord.cluster_id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        img_rows = list(
+            (
+                await session.execute(
+                    select(ImageRecord.embed_index, ImageClusterRecord.cluster_id)
+                    .join(ImageClusterRecord, ImageRecord.id == ImageClusterRecord.image_id)
+                    .where(
+                        ImageRecord.domain == domain,
+                        ImageClusterRecord.algo == "kmeans",
+                    )
+                )
+            ).all()
+        )
+    except (SQLAlchemyError, OSError) as exc:
+        _raise_db_unavailable(exc)
+
+    if not clusters or not img_rows:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"No clustered data loaded for domain '{domain}'. Run ml/run_pipeline.py first.",
+        )
+
+    query_vec = extract_query_clip_embedding(image_bytes, settings)
+    if matrix.shape[1] != query_vec.shape[0]:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                f"Embedding dimension mismatch: catalog={matrix.shape[1]}, query={query_vec.shape[0]}."
+            ),
+        )
+
+    scores = matrix @ query_vec
+    cluster_scores: dict[int, list[float]] = defaultdict(list)
+    for embed_idx, cid in img_rows:
+        if 0 <= embed_idx < len(scores):
+            cluster_scores[int(cid)].append(float(scores[embed_idx]))
+
+    ranked: list[SimilarityClusterMatchOut] = []
+    for c in clusters:
+        c_sims = sorted(cluster_scores.get(c.cluster_id, []), reverse=True)
+        if not c_sims:
+            continue
+        # Aggregate cluster similarity via mean of top-3 member matches (stable & discriminative)
+        top_members = c_sims[: min(3, len(c_sims))]
+        agg_sim = float(np.mean(top_members))
+        ranked.append(
+            SimilarityClusterMatchOut(
+                cluster_id=c.cluster_id,
+                name=c.name,
+                similarity=round(agg_sim, 4),
+                item_count=len(c_sims),
+                exemplar_image_id=c.exemplar_image_id,
+                exemplar_url=f"/images/{c.exemplar_image_id}" if c.exemplar_image_id else None,
+            )
+        )
+
+    ranked.sort(key=lambda m: m.similarity, reverse=True)
+    return SimilarityResponse(domain=domain, top_k=3, matches=ranked[:3])
+
+
+async def resolve_image_disk_path(session: AsyncSession, image_id: int) -> Path:
+    """Resolve an image record's disk path safely inside REPO_ROOT."""
+    try:
+        img = (
+            await session.execute(select(ImageRecord).where(ImageRecord.id == image_id))
+        ).scalar_one_or_none()
+    except (SQLAlchemyError, OSError) as exc:
+        _raise_db_unavailable(exc)
+
+    if img is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Cluster {cluster_id} not found in domain '{domain}'.",
+            detail=f"Image {image_id} not found.",
         )
-    return [
-        pt for pt in get_seed_forecasts() if pt.domain == domain and pt.cluster_id == cluster_id
-    ]
+
+    resolved = (REPO_ROOT / img.path).resolve()
+    if REPO_ROOT.resolve() not in resolved.parents or not resolved.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Image file missing on disk for image {image_id}.",
+        )
+    return resolved

@@ -1,25 +1,26 @@
 [project]
 name = "trendlens-ml"
-version = "0.1.0"
-description = "Domain-agnostic visual embedding, clustering, outlier detection, retrieval, and forecasting pipelines for TrendLens 2.0."
-requires-python = ">=3.11"
+version = "0.2.0"
+description = "SRS v1.3 domain-agnostic visual embedding, clustering, outlier detection, retrieval, and Prophet forecasting pipelines for TrendLens 2.0."
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "numpy>=1.26.0",
-    "pydantic>=2.7.0",
-    "pydantic-settings>=2.3.0",
-]
-
-[project.optional-dependencies]
-pipeline = [
-    "open-clip-torch>=2.24.0",
+    "pandas>=2.2.0",
     "pillow>=10.3.0",
     "prophet>=1.1.5",
+    "psycopg[binary]>=3.2.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
     "scikit-learn>=1.5.0",
     "torch>=2.3.0",
+    "torchvision>=0.18.0",
+    "transformers>=4.44.0",
 ]
 
 [dependency-groups]
 dev = [
+    "ipykernel>=6.29.0",
+    "nbformat>=5.10.0",
     "pytest>=8.2.0",
     "ruff>=0.5.0",
 ]
@@ -33,7 +34,7 @@ packages = ["src/trendlens_ml"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py313"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

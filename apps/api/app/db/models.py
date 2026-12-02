@@ -1,70 +1,82 @@
-"""Core domain-agnostic PostgreSQL ORM models."""
+"""SRS v1.3 PostgreSQL ORM models matching the 5 tables in apps/api/schema.sql."""
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
 
-class VisualCluster(Base):
-    """Represents a K-Means visual cluster within a specific domain."""
+class ImageRecord(Base):
+    """Catalog image record (`images` table)."""
 
-    __tablename__ = "visual_clusters"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    domain: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    cluster_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    label: Mapped[str] = mapped_column(String(120), nullable=False)
-    item_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-    items: Mapped[list["VisualItem"]] = relationship(back_populates="cluster")
-    forecasts: Mapped[list["TrendForecast"]] = relationship(back_populates="cluster")
-
-
-class VisualItem(Base):
-    """Represents an ingested visual catalog item (Fashion or Automobile)."""
-
-    __tablename__ = "visual_items"
+    __tablename__ = "images"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    domain: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    external_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    image_path: Mapped[str] = mapped_column(String(512), nullable=False)
-    observed_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
-    cluster_id: Mapped[int | None] = mapped_column(
-        ForeignKey("visual_clusters.id", ondelete="SET NULL"), nullable=True, index=True
-    )
-    is_outlier: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
-    attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+    item_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    domain: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    taken_on: Mapped[date] = mapped_column(Date, nullable=False)
+    embed_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    style: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON().with_variant(JSONB(), "postgresql"), default=dict, nullable=False
     )
 
-    cluster: Mapped[VisualCluster | None] = relationship(back_populates="items")
 
+class ClusterRecord(Base):
+    """K-Means visual cluster summary (`clusters` table)."""
 
-class TrendForecast(Base):
-    """Stores historical and Prophet-forecasted trend points per cluster."""
+    __tablename__ = "clusters"
 
-    __tablename__ = "trend_forecasts"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    domain: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    cluster_id: Mapped[int] = mapped_column(
-        ForeignKey("visual_clusters.id", ondelete="CASCADE"), nullable=False, index=True
+    domain: Mapped[str] = mapped_column(String(32), primary_key=True)
+    cluster_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    exemplar_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("images.id", ondelete="SET NULL"), nullable=True
     )
-    ds: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    actual_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    silhouette_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class ImageClusterRecord(Base):
+    """Per-image clustering assignment (`image_clusters` table)."""
+
+    __tablename__ = "image_clusters"
+
+    image_id: Mapped[int] = mapped_column(
+        ForeignKey("images.id", ondelete="CASCADE"), primary_key=True
+    )
+    algo: Mapped[str] = mapped_column(String(32), primary_key=True)  # 'kmeans' | 'dbscan'
+    cluster_id: Mapped[int] = mapped_column(Integer, nullable=False)  # -1 = DBSCAN noise
+
+
+class TrendRecord(Base):
+    """Yearly cluster share and trajectory label (`trends` table)."""
+
+    __tablename__ = "trends"
+
+    domain: Mapped[str] = mapped_column(String(32), primary_key=True)
+    cluster_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    share: Mapped[float] = mapped_column(Float, nullable=False)
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ForecastRecord(Base):
+    """Yearly Prophet forecast row with 80% interval and holdout MAPE (`forecasts` table)."""
+
+    __tablename__ = "forecasts"
+
+    domain: Mapped[str] = mapped_column(String(32), primary_key=True)
+    cluster_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
     yhat: Mapped[float] = mapped_column(Float, nullable=False)
-    yhat_lower: Mapped[float] = mapped_column(Float, nullable=False)
-    yhat_upper: Mapped[float] = mapped_column(Float, nullable=False)
-    is_forecast: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-    cluster: Mapped[VisualCluster] = relationship(back_populates="forecasts")
+    lower: Mapped[float] = mapped_column(Float, nullable=False)
+    upper: Mapped[float] = mapped_column(Float, nullable=False)
+    holdout_mape: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    engine: Mapped[str] = mapped_column(Text, default="Prophet", nullable=False)

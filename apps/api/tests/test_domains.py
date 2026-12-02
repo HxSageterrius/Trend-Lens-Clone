@@ -1,18 +1,18 @@
-"""Unit tests for Fashion and Automobile domain adapters and registry."""
+"""Unit tests for Fashion and Cars domain adapters and registry (SRS v1.3)."""
 
 import pytest
 
-from app.domains.automobiles.adapter import AutomobileAdapter
+from app.domains.cars.adapter import CarsAdapter
 from app.domains.fashion.adapter import FashionAdapter
 from app.domains.registry import DomainRegistry, get_domain_registry
 
 
-def test_default_registry_contains_both_domains() -> None:
-    """Default registry registers both fashion and automobiles."""
+def test_default_registry_contains_fashion_and_cars() -> None:
+    """Default registry registers both SRS domains: cars and fashion."""
     registry = get_domain_registry()
-    assert registry.list_domains() == ["automobiles", "fashion"]
+    assert registry.list_domains() == ["cars", "fashion"]
     assert isinstance(registry.get("fashion"), FashionAdapter)
-    assert isinstance(registry.get("automobiles"), AutomobileAdapter)
+    assert isinstance(registry.get("cars"), CarsAdapter)
 
 
 def test_unknown_domain_raises_key_error() -> None:
@@ -38,23 +38,21 @@ def test_fashion_adapter_normalizes_attributes() -> None:
     assert any(f.key == "category" for f in adapter.supported_filters())
 
 
-def test_automobile_adapter_normalizes_attributes() -> None:
-    """AutomobileAdapter parses model_year and normalizes vehicle attributes."""
-    adapter = AutomobileAdapter()
+def test_cars_adapter_normalizes_attributes() -> None:
+    """CarsAdapter parses model_year and normalizes vehicle attributes."""
+    adapter = CarsAdapter()
     normalized = adapter.normalize_attributes(
         {
-            "body_style": " SUV ",
-            "make": "Toyota",
-            "model_year": "2025",
-            "powertrain": "Hybrid",
-            "color": "Silver",
+            "body_type": " Sedan ",
+            "make": "BMW",
+            "model": "3 Series",
+            "model_year": "2012",
         }
     )
     assert normalized == {
-        "body_style": "suv",
-        "make": "toyota",
-        "model_year": 2025,
-        "powertrain": "hybrid",
-        "color": "silver",
+        "body_type": "sedan",
+        "make": "bmw",
+        "model": "3 Series",
+        "model_year": 2012,
     }
-    assert any(f.key == "body_style" for f in adapter.supported_filters())
+    assert any(f.key == "body_type" or f.key == "category" for f in adapter.supported_filters())

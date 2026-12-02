@@ -1,9 +1,9 @@
-"""Central domain registry."""
+"""Central domain registry (SRS v1.3: 'fashion' and 'cars')."""
 
 from functools import lru_cache
 
-from app.domains.automobiles.adapter import AutomobileAdapter
 from app.domains.base import DomainAdapter
+from app.domains.cars.adapter import CarsAdapter
 from app.domains.fashion.adapter import FashionAdapter
 
 
@@ -34,8 +34,8 @@ class DomainRegistry:
 
 @lru_cache
 def get_domain_registry() -> DomainRegistry:
-    """Create and cache the default domain registry with Fashion and Automobiles."""
+    """Create and cache the default domain registry with fashion and cars."""
     registry = DomainRegistry()
     registry.register(FashionAdapter())
-    registry.register(AutomobileAdapter())
+    registry.register(CarsAdapter())
     return registry

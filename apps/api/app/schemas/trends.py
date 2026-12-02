@@ -1,9 +1,9 @@
-"""Pydantic v2 schemas for TrendLens 2.0 REST API v1."""
+"""Pydantic v2 schemas for TrendLens 2.0 REST API (SRS v1.3 Section 3.3)."""
 
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class FilterSpecOut(BaseModel):
@@ -23,98 +23,116 @@ class DomainInfoOut(BaseModel):
 
 
 class DomainsResponse(BaseModel):
-    """Response payload for GET /api/v1/domains."""
+    """Response payload for GET /domains."""
 
     domains: list[DomainInfoOut]
 
 
-class VisualItemOut(BaseModel):
-    """Serialized visual catalog item."""
-
-    model_config = ConfigDict(from_attributes=True)
+class CatalogItemOut(BaseModel):
+    """Serialized catalog item (`images` + cluster/DBSCAN assignments)."""
 
     id: int
+    item_id: str
     domain: str
-    external_id: str
+    path: str
+    image_url: str
+    taken_on: date
+    embed_index: int
     title: str
-    image_path: str
-    observed_date: date | None = None
+    category: str | None = None
+    style: str | None = None
     cluster_id: int | None = None
-    is_outlier: bool
-    attributes: dict[str, Any] = Field(default_factory=dict)
+    dbscan_cluster_id: int | None = None
+    is_outlier: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class SearchMatchOut(BaseModel):
-    """Visual similarity search match with Cosine score."""
-
-    item: VisualItemOut
-    score: float
-
-
-class SearchResponse(BaseModel):
-    """Response payload for POST /api/v1/{domain}/search."""
+class CatalogResponse(BaseModel):
+    """Paginated response payload for GET /catalog."""
 
     domain: str
-    top_k: int
-    matches: list[SearchMatchOut]
+    total: int
+    limit: int
+    offset: int
+    items: list[CatalogItemOut]
 
 
-class ClusterOut(BaseModel):
-    """Serialized visual cluster."""
+class YearlyShareOut(BaseModel):
+    """Yearly historical share entry for a cluster."""
 
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    domain: str
-    cluster_index: int
+    year: int
+    share: float
     label: str
+
+
+class ClusterTrendOut(BaseModel):
+    """Cluster summary with yearly trend shares and trajectory label."""
+
+    cluster_id: int
+    name: str
     item_count: int
+    exemplar_image_id: int | None = None
+    exemplar_url: str | None = None
+    silhouette_score: float | None = None
+    trajectory: str
+    yearly_shares: list[YearlyShareOut] = Field(default_factory=list)
 
 
-class ClustersResponse(BaseModel):
-    """Response payload for GET /api/v1/{domain}/clusters."""
-
-    domain: str
-    clusters: list[ClusterOut]
-
-
-class OutliersResponse(BaseModel):
-    """Response payload for GET /api/v1/{domain}/outliers."""
+class TrendsResponse(BaseModel):
+    """Response payload for GET /trends?domain=."""
 
     domain: str
-    outliers: list[VisualItemOut]
+    mode: str
+    total_images: int
+    dbscan_noise_count: int
+    provenance_note: str
+    clusters: list[ClusterTrendOut]
 
 
-class ItemsResponse(BaseModel):
-    """Response payload for GET /api/v1/{domain}/items."""
-
-    domain: str
-    items: list[VisualItemOut]
-
-
-class SearchUrlRequest(BaseModel):
-    """Request payload for POST /api/v1/{domain}/search-url."""
-
-    image_url: str = Field(min_length=8, max_length=2048)
-    top_k: int = Field(default=6, ge=1, le=50)
-
-
-class ForecastPointOut(BaseModel):
-    """Single historical or Prophet-forecasted trend point."""
-
-    model_config = ConfigDict(from_attributes=True)
+class MonthlyHistoryPointOut(BaseModel):
+    """Monthly observed cluster share (%)."""
 
     ds: date
-    actual_y: float | None = None
+    share: float
+
+
+class YearlyForecastPointOut(BaseModel):
+    """Yearly Prophet forecast (2026-2028) with 80% interval."""
+
+    year: int
     yhat: float
-    yhat_lower: float
-    yhat_upper: float
-    is_forecast: bool
+    lower: float
+    upper: float
 
 
 class ForecastResponse(BaseModel):
-    """Response payload for GET /api/v1/{domain}/forecasts/{cluster_id}."""
+    """Response payload for GET /forecast?domain=&cluster_id=."""
 
     domain: str
     cluster_id: int
-    points: list[ForecastPointOut]
+    cluster_name: str
+    engine: str
+    interval_level: str = "80%"
+    holdout_mape: float
+    trajectory: str
+    history: list[MonthlyHistoryPointOut]
+    forecasts: list[YearlyForecastPointOut]
+
+
+class SimilarityClusterMatchOut(BaseModel):
+    """Top-3 cluster match returned by POST /similarity (SRS FR-4.1)."""
+
+    cluster_id: int
+    name: str
+    similarity: float
+    item_count: int
+    exemplar_image_id: int | None = None
+    exemplar_url: str | None = None
+
+
+class SimilarityResponse(BaseModel):
+    """Response payload for POST /similarity?domain=."""
+
+    domain: str
+    top_k: int = 3
+    matches: list[SimilarityClusterMatchOut]

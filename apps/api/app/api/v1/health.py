@@ -1,4 +1,4 @@
-"""Health check endpoint."""
+"""Health check endpoint (SRS Section 3.3)."""
 
 from fastapi import APIRouter
 
@@ -11,11 +11,12 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health", response_model=HealthResponse, summary="Service and database health check")
 async def health_check() -> HealthResponse:
-    """Return service liveness and PostgreSQL connectivity status."""
+    """Return service liveness, TRENDLENS_MODE, and PostgreSQL connectivity status."""
     settings = get_settings()
     db_ok = await check_db_connection()
     return HealthResponse(
         status="ok" if db_ok else "degraded",
+        mode=settings.trendlens_mode,
         service=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env,
