@@ -7,7 +7,7 @@ AI-powered visual trend discovery, clustering, similarity retrieval, and Prophet
 ## Stack & Architecture
 
 - **Frontend (`apps/web/`)**: Next.js 15 App Router (`/`, `/explore`, `/lens-scan`, `/trends`, `/clusters/[clusterId]`, `/assistant`, `/reports`, `/guide`, `/settings`), TypeScript, Tailwind CSS. Bound strictly to the live API on `:8000` (no hardcoded preview counts, charts, or similarity scores).
-- **Backend (`apps/api/`)**: FastAPI on `:8000` exposing SRS Section 3.3 endpoints at root and `/api/v1` (`/health`, `/domains`, `/trends`, `/forecast`, `/similarity`, `/images/{image_id}`, `/catalog`), SQLAlchemy Async ORM, Alembic migrations (`0001_srs_v1_3_schema`), `fashion` & `cars` domain adapters, 5 MB upload guard.
+- **Backend (`apps/api/`)**: FastAPI on `:8000` exposing SRS Section 3.3 endpoints at root and `/api/v1` (`/health`, `/domains`, `/trends`, `/forecast`, `/similarity`, `/images/{image_id}`, `/catalog`, `/assistant` via Google GenAI Interactions API), SQLAlchemy Async ORM, Alembic migrations (`0001_srs_v1_3_schema`), `fashion` & `cars` domain adapters, 5 MB upload guard.
 - **ML Pipeline (`ml/`)**:
   - CLIP ViT-B/32 (`openai/clip-vit-base-patch32`, 512-dim, L2-normalized) + ResNet-50 baseline (2048-dim).
   - K-Means clustering with cosine silhouette selection across `k in [4, 10]`.

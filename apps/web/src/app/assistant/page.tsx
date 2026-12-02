@@ -6,8 +6,16 @@ import { useTrendLens } from "@/components/TrendLensContext";
 import { AssistantPanel } from "@/features/assistant/AssistantPanel";
 
 export default function AssistantPage() {
-  const { domain, clusters, items, trends, forecast, apiError, buildHref } =
-    useTrendLens();
+  const {
+    domain,
+    clusters,
+    items,
+    trends,
+    selectedClusterId,
+    forecast,
+    apiError,
+    buildHref,
+  } = useTrendLens();
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -22,6 +30,7 @@ export default function AssistantPage() {
       clusters={clusters}
       items={items}
       dbscanNoiseCount={trends?.dbscan_noise_count ?? 0}
+      selectedClusterId={selectedClusterId}
       forecast={forecast}
       apiError={apiError}
       buildHref={buildHref}

@@ -324,3 +324,132 @@ async def test_catalog_pagination_and_cluster_filter() -> None:
         assert body["items"][0]["is_outlier"] is True
     finally:
         app.dependency_overrides.clear()
+
+
+async def test_assistant_returns_503_when_gemini_key_missing(monkeypatch) -> None:
+    """POST /assistant returns explicit HTTP 503 when GEMINI_API_KEY is unset."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    no_key_settings = Settings(_env_file=None, gemini_api_key=None)
+    app.dependency_overrides[get_db_session] = _override_offline_session
+    try:
+        with patch("app.api.v1.trends.get_settings", return_value=no_key_settings):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                res = await client.post(
+                    "/assistant",
+                    json={"domain": "fashion", "question": "What does Prophet forecast?"},
+                )
+        assert res.status_code == 503
+        assert "GEMINI_API_KEY" in res.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def test_assistant_grounds_gemini_interactions_api_in_live_db() -> None:
+    """POST /assistant grounds Gemini 4 Hydrogen calls in live PostgreSQL clusters and forecasts."""
+    clusters = [
+        ClusterRecord(domain="fashion", cluster_id=0, name="Style 1 (Cottagecore)", exemplar_image_id=1)
+    ]
+    images = [
+        ImageRecord(
+            id=1,
+            item_id="DF2_0001",
+            domain="fashion",
+            path="datasets/raw/fashion/df2_1.jpg",
+            taken_on=date(2024, 5, 1),
+            embed_index=0,
+            title="Cottagecore Dress",
+            category="dress",
+            style="cottagecore",
+            metadata_json={},
+        )
+    ]
+    assignments = [
+        ImageClusterRecord(image_id=1, algo="kmeans", cluster_id=0),
+        ImageClusterRecord(image_id=1, algo="dbscan", cluster_id=0),
+    ]
+    trends = [TrendRecord(domain="fashion", cluster_id=0, year=2024, share=100.0, label="Emerging")]
+    forecasts = [
+        ForecastRecord(
+            domain="fashion",
+            cluster_id=0,
+            year=2026,
+            yhat=11.5,
+            lower=4.2,
+            upper=21.8,
+            holdout_mape=85.0,
+            engine="Prophet",
+        )
+    ]
+
+    session = AsyncMock()
+    session.execute = AsyncMock(
+        side_effect=[
+            _result_scalars(clusters),
+            _result_scalars(images),
+            _result_scalars(assignments),
+            _result_scalars(trends),
+            _result_scalars(images),
+            _result_scalars(assignments),
+            _result_scalars(forecasts),
+        ]
+    )
+
+    fake_interaction = SimpleNamespace(
+        id="inter_abc123",
+        output_text='Prophet projects 11.5% (80% interval: 4.2–21.8%) with 85.0% holdout MAPE for "Style 1 (Cottagecore)".',
+    )
+    fake_create = AsyncMock(return_value=fake_interaction)
+
+    class _FakeAsyncClientCtx:
+        async def __aenter__(self):
+            return SimpleNamespace(interactions=SimpleNamespace(create=fake_create))
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    class _FakeGenAIClient:
+        def __init__(self, api_key: str) -> None:
+            assert api_key == "test-gemini-key"
+            self.aio = _FakeAsyncClientCtx()
+
+    settings_with_key = Settings(
+        _env_file=None,
+        gemini_api_key="test-gemini-key",
+        gemini_model="gemini-4-hydrogen",
+    )
+
+    async def _override():
+        yield session
+
+    app.dependency_overrides[get_db_session] = _override
+    try:
+        with (
+            patch("app.api.v1.trends.get_settings", return_value=settings_with_key),
+            patch("app.services.trend_service.genai.Client", _FakeGenAIClient),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                res = await client.post(
+                    "/api/v1/assistant",
+                    json={
+                        "domain": "fashion",
+                        "question": "What does Prophet forecast?",
+                        "cluster_id": 0,
+                        "previous_interaction_id": "prev_999",
+                    },
+                )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["model"] == "gemini-4-hydrogen"
+        assert body["interaction_id"] == "inter_abc123"
+        assert body["grounded_clusters"] == 1
+        assert body["grounded_images"] == 1
+        assert body["recommended_route"] == "/clusters/0?domain=fashion"
+        assert "Prophet projects 11.5%" in body["answer"]
+
+        kwargs = fake_create.await_args.kwargs
+        assert kwargs["model"] == "gemini-4-hydrogen"
+        assert kwargs["previous_interaction_id"] == "prev_999"
+        assert "Style 1 (Cottagecore)" in kwargs["system_instruction"]
+        assert "holdout_mape_pct" in kwargs["system_instruction"]
+    finally:
+        app.dependency_overrides.clear()

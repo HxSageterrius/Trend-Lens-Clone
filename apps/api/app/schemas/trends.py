@@ -136,3 +136,24 @@ class SimilarityResponse(BaseModel):
     domain: str
     top_k: int = 3
     matches: list[SimilarityClusterMatchOut]
+
+
+class AssistantRequest(BaseModel):
+    """Grounded chat request routed to the Gemini Interactions API."""
+
+    domain: str = Field(..., description="Active domain: 'fashion' or 'cars'")
+    question: str = Field(..., min_length=1, max_length=2000)
+    cluster_id: int | None = Field(default=None, ge=0)
+    previous_interaction_id: str | None = Field(default=None, max_length=256)
+
+
+class AssistantResponse(BaseModel):
+    """Response payload for POST /assistant powered by Gemini Interactions API."""
+
+    domain: str
+    model: str
+    answer: str
+    interaction_id: str
+    grounded_clusters: int
+    grounded_images: int
+    recommended_route: str | None = None

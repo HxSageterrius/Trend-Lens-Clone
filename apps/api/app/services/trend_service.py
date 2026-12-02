@@ -3,9 +3,12 @@
 from collections import defaultdict
 from datetime import date
 from functools import lru_cache
+import json
+import os
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
+from google import genai
 import numpy as np
 from numpy.typing import NDArray
 from sqlalchemy import select
@@ -23,6 +26,8 @@ from app.db.models import (
 from app.domains.base import DomainAdapter
 from app.domains.registry import get_domain_registry
 from app.schemas.trends import (
+    AssistantRequest,
+    AssistantResponse,
     CatalogItemOut,
     CatalogResponse,
     ClusterTrendOut,
@@ -523,3 +528,162 @@ async def resolve_image_disk_path(session: AsyncSession, image_id: int) -> Path:
             detail=f"Image file missing on disk for image {image_id}.",
         )
     return resolved
+
+
+def _infer_recommended_route(
+    domain: str, question: str, cluster_id: int | None, first_cluster_id: int | None
+) -> str | None:
+    """Suggest the most relevant frontend route matching the user's intent."""
+    q = question.lower()
+    if any(tok in q for tok in ("similarity", "clip", "lens", "upload", "scan")):
+        return f"/lens-scan?domain={domain}"
+    if any(tok in q for tok in ("outlier", "dbscan", "noise", "catalog", "item")):
+        return f"/explore?domain={domain}"
+    if any(tok in q for tok in ("report", "export", "csv", "json")):
+        return f"/reports?domain={domain}"
+    target_cluster = cluster_id if cluster_id is not None else first_cluster_id
+    if target_cluster is not None and any(tok in q for tok in ("cluster", "prophet", "forecast", "mape")):
+        return f"/clusters/{target_cluster}?domain={domain}"
+    if any(tok in q for tok in ("trend", "chart")):
+        return f"/trends?domain={domain}"
+    return None
+
+
+async def ask_gemini_assistant(
+    session: AsyncSession,
+    payload: AssistantRequest,
+    settings: Settings,
+) -> AssistantResponse:
+    """Answer user questions using Gemini Interactions API grounded in live PostgreSQL data."""
+    resolve_domain_adapter(payload.domain)
+    api_key = (settings.gemini_api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in apps/api/.env "
+                "and restart the API server to enable the Gemini AI Assistant."
+            ),
+        )
+
+    trends_summary = await get_trends_summary(session, payload.domain, settings)
+    outliers_page = await get_catalog_items(
+        session, domain=payload.domain, outlier=True, limit=12, offset=0
+    )
+
+    try:
+        forecast_rows = list(
+            (
+                await session.execute(
+                    select(ForecastRecord)
+                    .where(ForecastRecord.domain == payload.domain)
+                    .order_by(ForecastRecord.cluster_id.asc(), ForecastRecord.year.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+    except (SQLAlchemyError, OSError) as exc:
+        _raise_db_unavailable(exc)
+
+    forecasts_by_cluster: dict[int, list[dict[str, object]]] = defaultdict(list)
+    cluster_eval: dict[int, dict[str, object]] = {}
+    for row in forecast_rows:
+        forecasts_by_cluster[row.cluster_id].append(
+            {
+                "year": row.year,
+                "yhat": round(row.yhat, 2),
+                "lower_80": round(row.lower, 2),
+                "upper_80": round(row.upper, 2),
+            }
+        )
+        cluster_eval[row.cluster_id] = {
+            "engine": row.engine,
+            "holdout_mape_pct": round(row.holdout_mape, 2),
+        }
+
+    grounding_payload = {
+        "domain": payload.domain,
+        "total_images": trends_summary.total_images,
+        "dbscan_noise_count": trends_summary.dbscan_noise_count,
+        "provenance_note": trends_summary.provenance_note,
+        "focus_cluster_id": payload.cluster_id,
+        "clusters": [
+            {
+                "cluster_id": c.cluster_id,
+                "name": c.name,
+                "item_count": c.item_count,
+                "silhouette_score": c.silhouette_score,
+                "trajectory": c.trajectory,
+                "yearly_shares": [
+                    {"year": s.year, "share_pct": round(s.share, 2), "label": s.label}
+                    for s in c.yearly_shares
+                ],
+                "forecast_meta": cluster_eval.get(c.cluster_id),
+                "forecasts": forecasts_by_cluster.get(c.cluster_id, []),
+            }
+            for c in trends_summary.clusters
+        ],
+        "sample_dbscan_outliers": [
+            {
+                "item_id": item.item_id,
+                "title": item.title,
+                "category": item.category,
+                "style": item.style,
+                "taken_on": item.taken_on.isoformat(),
+            }
+            for item in outliers_page.items
+        ],
+    }
+
+    system_instruction = (
+        "You are the TrendLens 2.0 Visual Trend Intelligence assistant.\n"
+        "Strict honesty rules (SRS v1.3 FR-6.1, FR-6.2, FR-5.2, FR-5.4):\n"
+        "1. Answer ONLY from the verified PostgreSQL grounding JSON below.\n"
+        "2. NEVER invent cluster counts, forecast values, similarity percentages, or items. "
+        "If `total_images` is 0 or requested data is absent, explicitly state that no pipeline "
+        "data is loaded for this domain yet.\n"
+        "3. When discussing forecasts, always report the `engine` (`Prophet` or "
+        "`Statistical Engine — Prophet Fallback`), the 80% uncertainty interval `[lower_80, upper_80]`, "
+        "and the 6-month holdout MAPE.\n"
+        "4. Keep responses concise, factual, and cite exact cluster names/IDs from the context.\n\n"
+        f"LIVE_POSTGRESQL_CONTEXT:\n{json.dumps(grounding_payload, indent=2)}"
+    )
+
+    request_kwargs: dict[str, object] = {
+        "model": settings.gemini_model,
+        "system_instruction": system_instruction,
+        "input": payload.question.strip(),
+        "generation_config": {"max_output_tokens": 700},
+    }
+    if payload.previous_interaction_id:
+        request_kwargs["previous_interaction_id"] = payload.previous_interaction_id
+
+    try:
+        async with genai.Client(api_key=api_key).aio as aclient:
+            interaction = await aclient.interactions.create(**request_kwargs)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Gemini API request failed: {exc}",
+        ) from exc
+
+    answer_text = (getattr(interaction, "output_text", None) or "").strip()
+    if not answer_text:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gemini API returned an empty response.",
+        )
+
+    first_cid = trends_summary.clusters[0].cluster_id if trends_summary.clusters else None
+    return AssistantResponse(
+        domain=payload.domain,
+        model=settings.gemini_model,
+        answer=answer_text,
+        interaction_id=str(getattr(interaction, "id", "")),
+        grounded_clusters=len(trends_summary.clusters),
+        grounded_images=trends_summary.total_images,
+        recommended_route=_infer_recommended_route(
+            payload.domain, payload.question, payload.cluster_id, first_cid
+        ),
+    )

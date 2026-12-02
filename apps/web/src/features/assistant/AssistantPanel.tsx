@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { apiClient } from "@/lib/api";
 import type {
   CatalogItem,
   ClusterTrend,
@@ -15,6 +16,7 @@ interface AssistantPanelProps {
   clusters: ClusterTrend[];
   items: CatalogItem[];
   dbscanNoiseCount: number;
+  selectedClusterId?: number | null;
   forecast: ForecastResponse | null;
   apiError: string | null;
   buildHref: (path: string) => string;
@@ -22,8 +24,9 @@ interface AssistantPanelProps {
 }
 
 interface ChatMessage {
-  role: "assistant" | "user";
+  role: "assistant" | "user" | "error";
   text: string;
+  model?: string;
   href?: string;
   linkLabel?: string;
 }
@@ -40,112 +43,91 @@ export function AssistantPanel({
   clusters,
   items,
   dbscanNoiseCount,
-  forecast,
+  selectedClusterId = null,
   apiError,
-  buildHref,
   initialPrompt = null,
 }: AssistantPanelProps) {
   const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [previousInteractionId, setPreviousInteractionId] = useState<string | null>(
+    null
+  );
+  const [activeModel, setActiveModel] = useState<string>("Gemini Interactions API");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: `Grounded AI Assistant ready for ${domain}. Answers reflect live PostgreSQL clusters, DBSCAN noise counts, and Prophet forecasts only.`,
+      text: `Grounded Gemini Assistant ready for ${domain}. Questions are answered via the Gemini API strictly from your live PostgreSQL clusters, DBSCAN noise counts (${dbscanNoiseCount}), and Prophet forecasts.`,
     },
   ]);
 
-  function buildGroundedReply(question: string): ChatMessage {
-    if (apiError) {
-      return {
+  // Reset conversation thread cleanly when switching between Fashion and Cars
+  useEffect(() => {
+    setPreviousInteractionId(null);
+    setMessages([
+      {
         role: "assistant",
-        text: `Live API is currently unavailable (${apiError}). No forecast or cluster figures can be reported until PostgreSQL and FastAPI (:8000) are connected.`,
-      };
-    }
-
-    const q = question.toLowerCase();
-    if (q.includes("similarity") || q.includes("clip") || q.includes("lens")) {
-      return {
-        role: "assistant",
-        text:
-          items.length > 0
-            ? `Lens Scan extracts 512-dim L2-normalized CLIP ViT-B/32 embeddings and scores all ${items.length} ${domain} images via cosine dot product to return the top-3 clusters.`
-            : `No catalogue embeddings are loaded for ${domain}. Run ml/run_pipeline.py before using Lens Scan.`,
-        href: buildHref("/lens-scan"),
-        linkLabel: "Open Lens Scan →",
-      };
-    }
-
-    if (items.length === 0 || clusters.length === 0) {
-      return {
-        role: "assistant",
-        text: `No data is loaded in PostgreSQL for '${domain}'. Run ml/run_pipeline.py to compute clusters, DBSCAN outliers, and Prophet forecasts.`,
-      };
-    }
-
-    if (q.includes("outlier") || q.includes("dbscan") || q.includes("noise")) {
-      const outliers = items.filter((item) => item.is_outlier);
-      return {
-        role: "assistant",
-        text:
-          outliers.length > 0
-            ? `DBSCAN (-1 noise audit) flagged ${dbscanNoiseCount} outlier item(s) out of ${items.length} total in ${domain}, starting with "${outliers[0].title}" (${outliers[0].item_id}).`
-            : `DBSCAN flagged 0 noise (-1) items across ${items.length} loaded ${domain} records.`,
-        href: buildHref("/explore"),
-        linkLabel: "Inspect Outliers in Explore →",
-      };
-    }
-
-    if (
-      q.includes("forecast") ||
-      q.includes("prophet") ||
-      q.includes("chart") ||
-      q.includes("yhat") ||
-      q.includes("mape")
-    ) {
-      if (!forecast || forecast.forecasts.length === 0) {
-        return {
-          role: "assistant",
-          text: `No Prophet forecast rows are loaded for the active ${domain} cluster yet.`,
-          href: buildHref("/trends"),
-          linkLabel: "Open Trends →",
-        };
-      }
-      const lastYr = forecast.forecasts[forecast.forecasts.length - 1];
-      return {
-        role: "assistant",
-        text: `${forecast.engine} forecast for "${forecast.cluster_name}" (${forecast.trajectory}): ${lastYr.year} projected share yhat=${lastYr.yhat.toFixed(1)}% (${forecast.interval_level} interval: ${lastYr.lower.toFixed(1)}–${lastYr.upper.toFixed(1)}%), 6-month holdout MAPE=${forecast.holdout_mape.toFixed(2)}%.`,
-        href: buildHref(`/clusters/${forecast.cluster_id}`),
-        linkLabel: "Open Cluster Detail →",
-      };
-    }
-
-    const sorted = [...clusters].sort((a, b) => b.item_count - a.item_count);
-    const top = sorted[0];
-    return {
-      role: "assistant",
-      text: `PostgreSQL currently stores ${clusters.length} K-Means clusters across ${items.length} ${domain} images. Largest cluster: "${top.name}" (${top.item_count} items, ${top.trajectory} trajectory).`,
-      href: buildHref(`/clusters/${top.cluster_id}`),
-      linkLabel: `View ${top.name} →`,
-    };
-  }
-
-  function handleAsk(question: string) {
-    const trimmed = question.trim();
-    if (!trimmed) return;
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", text: trimmed },
-      buildGroundedReply(trimmed),
+        text: `Switched domain context to ${domain}. Ask about live clusters, DBSCAN noise items, or Prophet 2026–2028 forecasts.`,
+      },
     ]);
+  }, [domain]);
+
+  async function handleAsk(question: string) {
+    const trimmed = question.trim();
+    if (!trimmed || loading) return;
+
     setInput("");
+    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+
+    if (apiError) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "error",
+          text: `Live API is unavailable (${apiError}). Start FastAPI on :8000 with PostgreSQL connected before querying Gemini.`,
+        },
+      ]);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiClient.askAssistant({
+        domain,
+        question: trimmed,
+        cluster_id: selectedClusterId,
+        previous_interaction_id: previousInteractionId,
+      });
+      setPreviousInteractionId(res.interaction_id || null);
+      setActiveModel(res.model);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: res.answer,
+          model: res.model,
+          href: res.recommended_route ?? undefined,
+          linkLabel: res.recommended_route ? "Open related view →" : undefined,
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : "Gemini AI Assistant request failed.",
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
     if (!initialPrompt) return;
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", text: initialPrompt },
-      buildGroundedReply(initialPrompt),
-    ]);
+    void handleAsk(initialPrompt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPrompt]);
 
@@ -157,8 +139,8 @@ export function AssistantPanel({
             AI Assistant ({domain})
           </h1>
           <p className="mt-1 text-xs text-neutral-500">
-            Grounded strictly on live PostgreSQL clusters, DBSCAN counts, and
-            Prophet forecast intervals.
+            Powered by Gemini API ({activeModel}) &middot; grounded strictly on
+            live PostgreSQL data.
           </p>
         </div>
         <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700">
@@ -171,8 +153,9 @@ export function AssistantPanel({
           <button
             key={prompt}
             type="button"
-            onClick={() => handleAsk(prompt)}
-            className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-amber-400 hover:bg-amber-50/70"
+            disabled={loading}
+            onClick={() => void handleAsk(prompt)}
+            className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-amber-400 hover:bg-amber-50/70 disabled:opacity-50"
           >
             {prompt}
           </button>
@@ -188,13 +171,20 @@ export function AssistantPanel({
             }`}
           >
             <div
-              className={`max-w-xl rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
+              className={`max-w-xl whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
                 msg.role === "user"
                   ? "bg-neutral-900 text-white"
-                  : "border border-neutral-200 bg-white text-neutral-800 shadow-2xs"
+                  : msg.role === "error"
+                    ? "border border-red-200 bg-red-50 text-red-800"
+                    : "border border-neutral-200 bg-white text-neutral-800 shadow-2xs"
               }`}
             >
               <p>{msg.text}</p>
+              {msg.model && (
+                <p className="mt-1.5 text-[10px] font-medium text-neutral-400">
+                  Model: {msg.model}
+                </p>
+              )}
               {msg.href && msg.linkLabel && (
                 <Link
                   href={msg.href}
@@ -206,12 +196,19 @@ export function AssistantPanel({
             </div>
           </div>
         ))}
+        {loading && (
+          <div className="flex items-start">
+            <div className="rounded-2xl border border-neutral-200 bg-white px-4 py-2.5 text-xs text-neutral-500">
+              Querying Gemini with live PostgreSQL context...
+            </div>
+          </div>
+        )}
       </div>
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleAsk(input);
+          void handleAsk(input);
         }}
         className="mt-4 flex gap-2"
       >
@@ -219,15 +216,17 @@ export function AssistantPanel({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about clusters, DBSCAN outliers, or Prophet forecasts..."
+          disabled={loading}
+          placeholder="Ask Gemini about clusters, DBSCAN outliers, or Prophet forecasts..."
           aria-label="Ask AI Assistant"
-          className="flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-amber-400 focus:bg-white focus:outline-none"
+          className="flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-amber-400 focus:bg-white focus:outline-none disabled:opacity-60"
         />
         <button
           type="submit"
-          className="rounded-full bg-[#F5B82E] px-5 py-2.5 text-xs font-semibold text-neutral-950 transition-colors hover:bg-amber-300"
+          disabled={loading}
+          className="rounded-full bg-[#F5B82E] px-5 py-2.5 text-xs font-semibold text-neutral-950 transition-colors hover:bg-amber-300 disabled:opacity-60"
         >
-          Ask
+          {loading ? "Thinking..." : "Ask"}
         </button>
       </form>
     </section>

@@ -7,12 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.db.session import get_db_session
 from app.schemas.trends import (
+    AssistantRequest,
+    AssistantResponse,
     CatalogResponse,
     ForecastResponse,
     SimilarityResponse,
     TrendsResponse,
 )
 from app.services.trend_service import (
+    ask_gemini_assistant,
     get_catalog_items,
     get_cluster_forecast_detail,
     get_trends_summary,
@@ -89,3 +92,16 @@ async def get_catalog(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post(
+    "/assistant",
+    response_model=AssistantResponse,
+    summary="Grounded Gemini AI Assistant",
+)
+async def post_assistant(
+    payload: AssistantRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> AssistantResponse:
+    """Answer questions about live clusters and forecasts via Gemini Interactions API."""
+    return await ask_gemini_assistant(session, payload, get_settings())

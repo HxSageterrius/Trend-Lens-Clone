@@ -1,5 +1,7 @@
 import { appConfig } from "@/lib/config";
 import type {
+  AssistantRequest,
+  AssistantResponse,
   CatalogResponse,
   DomainId,
   DomainsResponse,
@@ -75,4 +77,10 @@ export const apiClient = {
       }
     );
   },
+  askAssistant: (payload: AssistantRequest) =>
+    fetchJson<AssistantResponse>("/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
 };

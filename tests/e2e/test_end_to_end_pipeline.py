@@ -33,6 +33,7 @@ async def test_openapi_schema_exposes_all_srs_endpoints() -> None:
         "/similarity",
         "/images/{image_id}",
         "/catalog",
+        "/assistant",
         "/api/v1/health",
         "/api/v1/domains",
         "/api/v1/trends",
@@ -40,6 +41,7 @@ async def test_openapi_schema_exposes_all_srs_endpoints() -> None:
         "/api/v1/similarity",
         "/api/v1/images/{image_id}",
         "/api/v1/catalog",
+        "/api/v1/assistant",
     }
     assert expected_paths.issubset(paths)
 

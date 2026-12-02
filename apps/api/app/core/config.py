@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     """Typed FastAPI application settings."""
 
     model_config = SettingsConfigDict(
-        env_file=(".env", str(REPO_ROOT / ".env")),
+        env_file=(".env", str(REPO_ROOT / "apps" / "api" / ".env"), str(REPO_ROOT / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = Field(default=5, ge=1, le=50)
     datasets_dir: Path = Field(default=REPO_ROOT / "datasets")
     clip_model_name: str = Field(default="openai/clip-vit-base-patch32")
+    gemini_api_key: str | None = Field(default=None)
+    gemini_model: str = Field(default="gemini-4-hydrogen")
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

@@ -114,3 +114,20 @@ export interface CatalogResponse {
   offset: number;
   items: CatalogItem[];
 }
+
+export interface AssistantRequest {
+  domain: DomainId;
+  question: string;
+  cluster_id?: number | null;
+  previous_interaction_id?: string | null;
+}
+
+export interface AssistantResponse {
+  domain: DomainId;
+  model: string;
+  answer: string;
+  interaction_id: string;
+  grounded_clusters: number;
+  grounded_images: number;
+  recommended_route: string | null;
+}
