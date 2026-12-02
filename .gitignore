@@ -67,6 +67,7 @@ postgres_data/
 
 # --- Logs & OS / IDE Files ---
 *.log
+!docs/evidence/*.log
 logs/
 .DS_Store
 Thumbs.db
