@@ -41,6 +41,36 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None)
     gemini_model: str = Field(default="gemini-4-hydrogen")
 
+    @field_validator("datasets_dir", mode="before")
+    @classmethod
+    def resolve_datasets_dir(cls, value: str | Path) -> Path:
+        """Resolve DATASETS_DIR against the repo root, never the process CWD.
+
+        The root `.env` says `./datasets` and the API `.env` used to say
+        `../../datasets`; both are relative, so resolving against the CWD
+        made the same setting point at different directories depending on
+        where uvicorn was started from — and the root value silently
+        overrode the API value. Anchoring every relative value to
+        REPO_ROOT (derived from this file's location) makes the setting
+        CWD-independent. Absolute values pass through unchanged.
+
+        Backwards compatibility: a stale `apps/api/.env` may still say
+        `../../datasets` (correct relative to `apps/api`, wrong relative
+        to the repo root). If the repo-root resolution does not exist,
+        try it relative to `apps/api` before giving up, so old local
+        setups keep working instead of 503ing.
+        """
+        path = Path(value)
+        if path.is_absolute():
+            return path
+        resolved = (REPO_ROOT / path).resolve()
+        if resolved.exists():
+            return resolved
+        legacy = (Path(__file__).resolve().parents[2] / path).resolve()
+        if legacy.exists():
+            return legacy
+        return resolved
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def parse_allowed_origins(cls, value: str | list[str]) -> list[str]:

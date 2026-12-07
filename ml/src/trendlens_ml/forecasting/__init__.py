@@ -9,6 +9,7 @@ from trendlens_ml.forecasting.prophet_forecaster import (
     YearlyForecastRow,
     classify_trajectory,
     compute_mape,
+    compute_wape,
     evaluate_forecast_error,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "YearlyForecastRow",
     "classify_trajectory",
     "compute_mape",
+    "compute_wape",
     "evaluate_forecast_error",
 ]

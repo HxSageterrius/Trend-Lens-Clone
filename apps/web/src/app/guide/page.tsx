@@ -16,7 +16,7 @@ export default function FeatureGuidePage() {
     },
     {
       title: "Prophet Trend Forecasting",
-      desc: "Fits cluster share series with 80% uncertainty intervals over 36 months (2026–2028) and evaluates 6-month holdout MAPE.",
+      desc: "Fits cluster share series with 80% uncertainty intervals over 36 months (2026–2028) and evaluates 6-month holdout MAPE and WAPE.",
     },
     {
       title: "Honest Visual Similarity",

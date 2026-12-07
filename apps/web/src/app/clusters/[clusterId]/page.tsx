@@ -137,7 +137,14 @@ export default function ClusterDetailPage() {
                   Engine: <strong>{forecast.engine}</strong> ({forecast.interval_level})
                   <br />
                   6-Month Holdout MAPE:{" "}
-                  <strong>{forecast.holdout_mape.toFixed(2)}%</strong>
+                  <strong>
+                    {forecast.holdout_mape != null ? `${forecast.holdout_mape.toFixed(2)}%` : "n/a"}
+                  </strong>
+                  <br />
+                  6-Month Holdout WAPE:{" "}
+                  <strong>
+                    {forecast.holdout_wape != null ? `${forecast.holdout_wape.toFixed(2)}%` : "n/a"}
+                  </strong>
                 </p>
               )}
 

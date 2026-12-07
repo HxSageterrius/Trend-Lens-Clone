@@ -307,7 +307,8 @@ async def get_cluster_forecast_detail(
         for m in sorted(monthly_totals.keys())
     ]
 
-    holdout_mape = forecast_rows[0].holdout_mape if forecast_rows else 0.0
+    holdout_mape = forecast_rows[0].holdout_mape if forecast_rows else None
+    holdout_wape = forecast_rows[0].holdout_wape if forecast_rows else None
     engine = forecast_rows[0].engine if forecast_rows else "Prophet"
     trajectory = trend_rows[-1].label if trend_rows else "Stable"
 
@@ -317,7 +318,8 @@ async def get_cluster_forecast_detail(
         cluster_name=cluster.name,
         engine=engine,
         interval_level="80%",
-        holdout_mape=round(holdout_mape, 2),
+        holdout_mape=round(holdout_mape, 2) if holdout_mape is not None else None,
+        holdout_wape=round(holdout_wape, 2) if holdout_wape is not None else None,
         trajectory=trajectory,
         history=history,
         forecasts=[
@@ -599,7 +601,8 @@ async def ask_gemini_assistant(
         )
         cluster_eval[row.cluster_id] = {
             "engine": row.engine,
-            "holdout_mape_pct": round(row.holdout_mape, 2),
+            "holdout_mape_pct": round(row.holdout_mape, 2) if row.holdout_mape is not None else None,
+            "holdout_wape_pct": round(row.holdout_wape, 2) if row.holdout_wape is not None else None,
         }
 
     grounding_payload = {

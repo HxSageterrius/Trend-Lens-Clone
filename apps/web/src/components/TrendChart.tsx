@@ -211,7 +211,8 @@ export function TrendChart({
             </span>
           ) : (
             <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
-              6-Mo Holdout MAPE: {forecast.holdout_mape.toFixed(2)}%
+              6-Mo Holdout MAPE: {forecast.holdout_mape != null ? `${forecast.holdout_mape.toFixed(2)}%` : "n/a"}
+              {" · "}WAPE: {forecast.holdout_wape != null ? `${forecast.holdout_wape.toFixed(2)}%` : "n/a"}
             </span>
           )}
         </div>

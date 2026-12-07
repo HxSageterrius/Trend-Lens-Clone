@@ -5,7 +5,7 @@ Stages per domain ('fashion', 'cars'):
   2. embeddings     -> CLIP ViT-B/32 (512-dim) + ResNet-50 (2048-dim) .npy matrices
   3. clustering     -> K-Means (k in [4, 10] by cosine silhouette) + DBSCAN audit
   4. trends         -> yearly cluster shares (%) and trajectory labels
-  5. forecasting    -> Prophet 36-month horizon rolled up to 2026-2028 + 6m holdout MAPE
+  5. forecasting    -> Prophet 36-month horizon rolled up to 2026-2028 + 6m holdout MAPE & WAPE
   6. database write -> upserts all 5 SRS PostgreSQL tables
 """
 
@@ -186,8 +186,8 @@ def _write_domain_to_postgres(
                 for yf in summary.yearly_forecasts:
                     cur.execute(
                         """
-                        INSERT INTO forecasts (domain, cluster_id, year, yhat, lower, upper, holdout_mape, engine)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        INSERT INTO forecasts (domain, cluster_id, year, yhat, lower, upper, holdout_mape, holdout_wape, engine)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             domain,
@@ -197,6 +197,7 @@ def _write_domain_to_postgres(
                             yf.lower,
                             yf.upper,
                             summary.holdout_mape,
+                            summary.holdout_wape,
                             summary.engine,
                         ),
                     )
@@ -267,6 +268,10 @@ def run_domain_pipeline(
             cluster_forecasts=cluster_forecasts,
         )
 
+    # Means over clusters where the metric is defined; None when no cluster
+    # defines it (never 0.0 — that would fake a perfect forecast).
+    mapes = [f.holdout_mape for f in cluster_forecasts.values() if f.holdout_mape is not None]
+    wapes = [f.holdout_wape for f in cluster_forecasts.values() if f.holdout_wape is not None]
     summary = {
         "domain": domain,
         "image_count": len(rows),
@@ -281,16 +286,24 @@ def run_domain_pipeline(
         "dbscan_noise_count": dbscan_res.outlier_count,
         "dbscan_noise_ratio": round(dbscan_res.noise_ratio, 4),
         "dbscan_used_fallback": dbscan_res.used_fallback,
-        "mean_holdout_mape": round(
-            float(np.mean([f.holdout_mape for f in cluster_forecasts.values()])), 2
-        ),
+        "mean_holdout_mape": round(float(np.mean(mapes)), 2) if mapes else None,
+        "mean_holdout_wape": round(float(np.mean(wapes)), 2) if wapes else None,
         "clusters": [
             {
                 "cluster_id": cid,
                 "name": cluster_names[cid],
                 "item_count": int(np.sum(clip_km.labels == cid)),
                 "trajectory": cluster_forecasts[cid].trajectory_label,
-                "holdout_mape": round(cluster_forecasts[cid].holdout_mape, 2),
+                "holdout_mape": (
+                    round(cluster_forecasts[cid].holdout_mape, 2)
+                    if cluster_forecasts[cid].holdout_mape is not None
+                    else None
+                ),
+                "holdout_wape": (
+                    round(cluster_forecasts[cid].holdout_wape, 2)
+                    if cluster_forecasts[cid].holdout_wape is not None
+                    else None
+                ),
                 "engine": cluster_forecasts[cid].engine,
                 "yearly_forecasts": [
                     {

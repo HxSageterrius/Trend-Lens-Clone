@@ -51,6 +51,7 @@ class CatalogResponse(BaseModel):
     """Paginated response payload for GET /catalog."""
 
     domain: str
+    mode: str = "live"
     total: int
     limit: int
     offset: int
@@ -113,7 +114,10 @@ class ForecastResponse(BaseModel):
     cluster_name: str
     engine: str
     interval_level: str = "80%"
-    holdout_mape: float
+    # Plain 6-month holdout MAPE (FR-5.4); null when no holdout month has a
+    # non-zero actual share. Weighted holdout error (WAPE) alongside it.
+    holdout_mape: float | None
+    holdout_wape: float | None = None
     trajectory: str
     history: list[MonthlyHistoryPointOut]
     forecasts: list[YearlyForecastPointOut]

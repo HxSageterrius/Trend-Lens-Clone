@@ -13,6 +13,17 @@ router = APIRouter(tags=["health"])
 async def health_check() -> HealthResponse:
     """Return service liveness, TRENDLENS_MODE, and PostgreSQL connectivity status."""
     settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # No database is required in mock mode, so an unavailable database
+        # is expected here, not a degradation.
+        return HealthResponse(
+            status="ok",
+            mode="mock",
+            service=settings.app_name,
+            version=settings.app_version,
+            environment=settings.app_env,
+            database="unavailable",
+        )
     db_ok = await check_db_connection()
     return HealthResponse(
         status="ok" if db_ok else "degraded",

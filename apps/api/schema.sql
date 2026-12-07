@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS forecasts (
   yhat DOUBLE PRECISION NOT NULL,
   lower DOUBLE PRECISION NOT NULL,
   upper DOUBLE PRECISION NOT NULL,
-  holdout_mape DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+  holdout_mape DOUBLE PRECISION,   -- plain 6-month holdout MAPE (FR-5.4); NULL when undefined
+  holdout_wape DOUBLE PRECISION,   -- weighted 6-month holdout error (WAPE); NULL when undefined
   engine TEXT NOT NULL DEFAULT 'Prophet',
   PRIMARY KEY (domain, cluster_id, year)
 );

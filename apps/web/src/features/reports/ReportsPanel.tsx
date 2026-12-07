@@ -204,9 +204,11 @@ export function ReportsPanel({
                     </li>
                     {forecast && (
                       <li className="flex items-center justify-between">
-                        <span className="text-neutral-600">Active 6-Mo MAPE</span>
+                        <span className="text-neutral-600">Active 6-Mo MAPE / WAPE</span>
                         <span className="font-bold text-amber-700">
-                          {forecast.holdout_mape.toFixed(2)}%
+                          {forecast.holdout_mape != null ? `${forecast.holdout_mape.toFixed(2)}%` : "n/a"}
+                          {" / "}
+                          {forecast.holdout_wape != null ? `${forecast.holdout_wape.toFixed(2)}%` : "n/a"}
                         </span>
                       </li>
                     )}
@@ -267,7 +269,13 @@ export function ReportsPanel({
                       Cluster: <strong>{forecast.cluster_name}</strong> &middot;{" "}
                       Engine: <strong>{forecast.engine}</strong> (
                       {forecast.interval_level}) &middot; 6-Month Holdout MAPE:{" "}
-                      <strong>{forecast.holdout_mape.toFixed(2)}%</strong>
+                      <strong>
+                        {forecast.holdout_mape != null ? `${forecast.holdout_mape.toFixed(2)}%` : "n/a"}
+                      </strong>{" "}
+                      &middot; WAPE:{" "}
+                      <strong>
+                        {forecast.holdout_wape != null ? `${forecast.holdout_wape.toFixed(2)}%` : "n/a"}
+                      </strong>
                     </p>
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-neutral-200 text-neutral-500">

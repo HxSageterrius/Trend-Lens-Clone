@@ -73,7 +73,7 @@ export default function TrendsPage() {
             </h1>
             <p className="text-xs text-neutral-500">
               Prophet 36-month forecasts (2026–2028) with 80% uncertainty intervals
-              and 6-month holdout MAPE.
+              and 6-month holdout MAPE &amp; WAPE.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -202,9 +202,11 @@ export default function TrendsPage() {
                 </dd>
               </div>
               <div className="rounded-xl bg-neutral-50 p-3">
-                <dt className="text-[11px] text-neutral-500">Holdout MAPE</dt>
+                <dt className="text-[11px] text-neutral-500">Holdout MAPE / WAPE</dt>
                 <dd className="mt-1 text-base font-bold text-neutral-900">
-                  {forecast.holdout_mape.toFixed(2)}%
+                  {forecast.holdout_mape != null ? `${forecast.holdout_mape.toFixed(2)}%` : "n/a"}
+                  {" / "}
+                  {forecast.holdout_wape != null ? `${forecast.holdout_wape.toFixed(2)}%` : "n/a"}
                 </dd>
               </div>
               <div className="rounded-xl bg-neutral-50 p-3">

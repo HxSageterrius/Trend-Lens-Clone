@@ -68,7 +68,7 @@ class TrendRecord(Base):
 
 
 class ForecastRecord(Base):
-    """Yearly Prophet forecast row with 80% interval and holdout MAPE (`forecasts` table)."""
+    """Yearly Prophet forecast row with 80% interval and holdout MAPE/WAPE (`forecasts` table)."""
 
     __tablename__ = "forecasts"
 
@@ -78,5 +78,8 @@ class ForecastRecord(Base):
     yhat: Mapped[float] = mapped_column(Float, nullable=False)
     lower: Mapped[float] = mapped_column(Float, nullable=False)
     upper: Mapped[float] = mapped_column(Float, nullable=False)
-    holdout_mape: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    # Plain 6-month holdout MAPE (FR-5.4); NULL when no holdout month has a
+    # non-zero actual share. Weighted holdout error (WAPE) alongside it.
+    holdout_mape: Mapped[float | None] = mapped_column(Float, nullable=True)
+    holdout_wape: Mapped[float | None] = mapped_column(Float, nullable=True)
     engine: Mapped[str] = mapped_column(Text, default="Prophet", nullable=False)

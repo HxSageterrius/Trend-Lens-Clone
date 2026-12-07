@@ -147,7 +147,7 @@ async def test_trends_serializes_clusters_and_dbscan_noise() -> None:
 
 
 async def test_forecast_returns_prophet_interval_and_holdout_mape() -> None:
-    """GET /forecast returns 80% prediction interval, holdout MAPE, and engine disclosure."""
+    """GET /forecast returns 80% prediction interval, holdout MAPE + WAPE, and engine disclosure."""
     cluster = ClusterRecord(domain="cars", cluster_id=0, name="Style 1 (Sedan)", exemplar_image_id=1)
     forecasts = [
         ForecastRecord(
@@ -158,6 +158,7 @@ async def test_forecast_returns_prophet_interval_and_holdout_mape() -> None:
             lower=21.1,
             upper=35.7,
             holdout_mape=9.25,
+            holdout_wape=7.5,
             engine="Prophet",
         )
     ]
@@ -186,6 +187,7 @@ async def test_forecast_returns_prophet_interval_and_holdout_mape() -> None:
         assert data["engine"] == "Prophet"
         assert data["interval_level"] == "80%"
         assert data["holdout_mape"] == 9.25
+        assert data["holdout_wape"] == 7.5
         assert data["forecasts"][0]["year"] == 2026
     finally:
         app.dependency_overrides.clear()

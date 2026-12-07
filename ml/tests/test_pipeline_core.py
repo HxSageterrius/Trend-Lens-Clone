@@ -11,6 +11,8 @@ from trendlens_ml.forecasting import (
     ProphetForecaster,
     TimeSeriesPoint,
     classify_trajectory,
+    compute_mape,
+    compute_wape,
     evaluate_forecast_error,
 )
 from trendlens_ml.outliers import DBSCANOutlierDetector
@@ -95,6 +97,22 @@ def test_classify_trajectory_and_forecast_metrics() -> None:
     metrics = evaluate_forecast_error([10.0, 20.0, 30.0], [12.0, 18.0, 30.0])
     assert np.isclose(metrics.mae, 4.0 / 3.0)
     assert np.isclose(metrics.rmse, np.sqrt(8.0 / 3.0))
+    # Plain MAPE over non-zero actuals: mean(2/10, 2/20, 0/30) * 100 = 10.0
+    assert metrics.mape is not None and np.isclose(metrics.mape, 10.0)
+    # WAPE: (2 + 2 + 0) / (10 + 20 + 30) * 100 = 6.67
+    assert metrics.wape is not None and np.isclose(metrics.wape, 400.0 / 60.0)
+
+
+def test_compute_mape_is_plain_mape_and_null_on_zero_actuals() -> None:
+    """compute_mape is plain MAPE (not WAPE) and returns None when undefined."""
+    # Plain MAPE differs from WAPE on the same inputs: MAPE 10.0 vs WAPE 6.67.
+    assert compute_mape([10.0, 20.0, 30.0], [12.0, 18.0, 30.0]) == pytest.approx(10.0)
+    assert compute_wape([10.0, 20.0, 30.0], [12.0, 18.0, 30.0]) == pytest.approx(400.0 / 60.0)
+    # Zero-actual months are excluded from plain MAPE, not divided by.
+    assert compute_mape([0.0, 10.0], [0.0, 12.0]) == pytest.approx(20.0)
+    # All-zero actuals: both metrics are undefined -> None, never a fake number.
+    assert compute_mape([0.0, 0.0, 0.0], [1.0, 2.0, 3.0]) is None
+    assert compute_wape([0.0, 0.0, 0.0], [1.0, 2.0, 3.0]) is None
 
 
 def test_prophet_forecaster_runs_with_80_interval_and_zero_clamp() -> None:
@@ -109,4 +127,6 @@ def test_prophet_forecaster_runs_with_80_interval_and_zero_clamp() -> None:
     assert summary.engine in {"Prophet", "Statistical Engine — Prophet Fallback"}
     assert [row.year for row in summary.yearly_forecasts] == [2026, 2027, 2028]
     assert all(row.yhat >= 0.0 and row.lower >= 0.0 and row.upper >= row.yhat for row in summary.yearly_forecasts)
-    assert summary.holdout_mape >= 0.0
+    # Both holdout metrics are reported; neither is faked as 0.0.
+    assert summary.holdout_mape is not None and summary.holdout_mape >= 0.0
+    assert summary.holdout_wape is not None and summary.holdout_wape >= 0.0

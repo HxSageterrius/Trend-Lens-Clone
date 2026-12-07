@@ -1,4 +1,4 @@
-"""Facebook Prophet time-series forecasting & holdout MAPE evaluation (SRS FR-5.1–FR-5.6)."""
+"""Facebook Prophet time-series forecasting & holdout MAPE/WAPE evaluation (SRS FR-5.1–FR-5.6)."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -42,9 +42,14 @@ class ClusterForecastSummary:
 
     monthly_points: list[ForecastPoint]
     yearly_forecasts: list[YearlyForecastRow]
-    holdout_mape: float
+    # Plain 6-month holdout MAPE (FR-5.4). None when no holdout month has a
+    # non-zero actual share — MAPE is undefined there, never a fake number.
+    holdout_mape: float | None
     engine: str  # "Prophet" or "Statistical Engine — Prophet Fallback"
     trajectory_label: str  # "Emerging" | "Declining" | "Stable"
+    # Weighted holdout error (WAPE) for the same 6-month holdout, reported
+    # alongside MAPE because it stays defined on near-zero shares.
+    holdout_wape: float | None = None
 
 
 @dataclass(frozen=True)
@@ -53,7 +58,8 @@ class ForecastMetrics:
 
     mae: float
     rmse: float
-    mape: float
+    mape: float | None  # plain MAPE; None when no actual is non-zero
+    wape: float | None = None  # weighted MAPE; None when total actual is ~0
 
 
 def classify_trajectory(yoy_delta_pp: float, threshold_pp: float = 5.0) -> str:
@@ -70,21 +76,40 @@ def _clamp_pct(value: float) -> float:
     return min(100.0, max(0.0, float(value)))
 
 
-def compute_mape(actual: Sequence[float], predicted: Sequence[float]) -> float:
-    """Compute zero-safe Weighted MAPE (WAPE %) with sMAPE fallback for all-zero holdout slices."""
+def compute_mape(actual: Sequence[float], predicted: Sequence[float]) -> float | None:
+    """Compute plain MAPE (%) over holdout months with a non-zero actual share.
+
+    Months where the actual share is zero (or near-zero) are excluded: MAPE
+    divides by the actual, so it is undefined there. Returns None when no
+    holdout month qualifies — the caller must report it as unavailable,
+    never as 0.0 or any invented value.
+    """
+    y_true = np.asarray(actual, dtype=np.float64)
+    y_pred = np.asarray(predicted, dtype=np.float64)
+    nonzero = np.abs(y_true) > 1e-6
+    if not bool(np.any(nonzero)):
+        return None
+    return float(np.mean(np.abs(y_true[nonzero] - y_pred[nonzero]) / np.abs(y_true[nonzero])) * 100.0)
+
+
+def compute_wape(actual: Sequence[float], predicted: Sequence[float]) -> float | None:
+    """Compute Weighted MAPE (WAPE %) for the holdout slice.
+
+    WAPE = sum(|actual - predicted|) / sum(|actual|) * 100. It stays
+    defined on near-zero shares where plain MAPE explodes, which is why
+    both metrics are reported together. Returns None when the total actual
+    share is (near-)zero — WAPE is undefined there.
+    """
     y_true = np.asarray(actual, dtype=np.float64)
     y_pred = np.asarray(predicted, dtype=np.float64)
     total_actual = float(np.sum(np.abs(y_true)))
-    if total_actual > 1e-6:
-        return float((np.sum(np.abs(y_true - y_pred)) / total_actual) * 100.0)
-    # All-zero holdout slice: bounded symmetric MAPE in [0%, 200%]
-    denom = np.abs(y_true) + np.abs(y_pred)
-    safe = np.where(denom < 1e-6, 0.0, (2.0 * np.abs(y_true - y_pred)) / denom)
-    return float(np.mean(safe) * 100.0)
+    if total_actual <= 1e-6:
+        return None
+    return float((np.sum(np.abs(y_true - y_pred)) / total_actual) * 100.0)
 
 
 def evaluate_forecast_error(actual: Sequence[float], predicted: Sequence[float]) -> ForecastMetrics:
-    """Compute MAE, RMSE, and MAPE between actual and predicted values."""
+    """Compute MAE, RMSE, plain MAPE, and WAPE between actual and predicted values."""
     if len(actual) != len(predicted) or len(actual) == 0:
         raise ValueError("actual and predicted must be non-empty sequences of equal length.")
     y_true = np.asarray(actual, dtype=np.float64)
@@ -94,6 +119,7 @@ def evaluate_forecast_error(actual: Sequence[float], predicted: Sequence[float])
         mae=float(np.mean(np.abs(errors))),
         rmse=float(np.sqrt(np.mean(errors**2))),
         mape=compute_mape(y_true, y_pred),
+        wape=compute_wape(y_true, y_pred),
     )
 
 
@@ -198,10 +224,14 @@ class ProphetForecaster:
 
         sorted_hist = sorted(history, key=lambda p: p.ds)
 
-        # FR-5.4: 6-month holdout MAPE evaluation (never in-sample fit)
+        # FR-5.4: 6-month holdout evaluation (never in-sample fit). Both plain
+        # MAPE and WAPE are reported; either is None when the holdout slice
+        # cannot define it (e.g. all-zero actuals), never 0.0.
         holdout_n = min(self.holdout_months, max(1, len(sorted_hist) // 3))
         train_slice = sorted_hist[:-holdout_n]
         test_slice = sorted_hist[-holdout_n:]
+        holdout_mape: float | None = None
+        holdout_wape: float | None = None
         if len(train_slice) >= 2:
             holdout_preds, _ = self._fit_prophet(train_slice, periods=holdout_n)
             future_preds = [p for p in holdout_preds if p.is_forecast][:len(test_slice)]
@@ -209,10 +239,9 @@ class ProphetForecaster:
                 holdout_mape = compute_mape(
                     [p.y for p in test_slice], [p.yhat for p in future_preds]
                 )
-            else:
-                holdout_mape = 0.0
-        else:
-            holdout_mape = 0.0
+                holdout_wape = compute_wape(
+                    [p.y for p in test_slice], [p.yhat for p in future_preds]
+                )
 
         # Full fit for 2026-2028 forecast
         last_hist_year = sorted_hist[-1].ds.year
@@ -252,4 +281,5 @@ class ProphetForecaster:
             holdout_mape=holdout_mape,
             engine=engine,
             trajectory_label=classify_trajectory(yoy_delta),
+            holdout_wape=holdout_wape,
         )

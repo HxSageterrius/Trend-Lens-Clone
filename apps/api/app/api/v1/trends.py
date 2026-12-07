@@ -14,6 +14,12 @@ from app.schemas.trends import (
     SimilarityResponse,
     TrendsResponse,
 )
+from app.services.mock_service import (
+    get_mock_catalog_items,
+    get_mock_trends_summary,
+    mock_unavailable,
+    resolve_mock_image_disk_path,
+)
 from app.services.trend_service import (
     ask_gemini_assistant,
     get_catalog_items,
@@ -33,7 +39,11 @@ async def get_trends(
     session: AsyncSession = Depends(get_db_session),
 ) -> TrendsResponse:
     """Return clusters with yearly shares, trajectory labels, and DBSCAN noise summary."""
-    return await get_trends_summary(session, domain, get_settings())
+    settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # No database session is used on this path (SRS Section 3.3 mock mode).
+        return get_mock_trends_summary(domain, settings)
+    return await get_trends_summary(session, domain, settings)
 
 
 @router.get("/forecast", response_model=ForecastResponse, summary="Monthly history and Prophet forecast")
@@ -43,6 +53,12 @@ async def get_forecast(
     session: AsyncSession = Depends(get_db_session),
 ) -> ForecastResponse:
     """Return monthly history, yearly 2026-2028 Prophet forecast (80% interval), and holdout MAPE."""
+    settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # Monthly history lives only in PostgreSQL; the committed summaries
+        # hold yearly forecasts but no monthly history, so a partial forecast
+        # would be misleading — report it as unavailable instead (FR-6.2).
+        mock_unavailable("Live forecasts")
     return await get_cluster_forecast_detail(session, domain, cluster_id)
 
 
@@ -58,6 +74,9 @@ async def post_similarity(
 ) -> SimilarityResponse:
     """Embed uploaded image (<= 5 MB) with CLIP ViT-B/32 and return Top-3 similar clusters."""
     settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # Similarity needs the live CLIP index and cluster assignments in PostgreSQL.
+        mock_unavailable("Similarity search")
     image_bytes = await validate_image_upload(file, settings.max_upload_size_mb)
     return await search_similar_clusters(session, domain, image_bytes, settings)
 
@@ -68,6 +87,10 @@ async def get_image(
     session: AsyncSession = Depends(get_db_session),
 ) -> FileResponse:
     """Serve stored catalogue image file from disk by its PostgreSQL `images.id`."""
+    settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        disk_path = resolve_mock_image_disk_path(image_id, settings)
+        return FileResponse(path=disk_path)
     disk_path = await resolve_image_disk_path(session, image_id)
     return FileResponse(path=disk_path)
 
@@ -83,6 +106,18 @@ async def get_catalog(
     session: AsyncSession = Depends(get_db_session),
 ) -> CatalogResponse:
     """Return paginated catalogue items (`limit` 1-100) filterable by domain and cluster."""
+    settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # No database session is used on this path (SRS Section 3.3 mock mode).
+        return get_mock_catalog_items(
+            domain,
+            settings,
+            cluster_id=cluster_id,
+            q=q,
+            outlier=outlier,
+            limit=limit,
+            offset=offset,
+        )
     return await get_catalog_items(
         session,
         domain=domain,
@@ -104,4 +139,9 @@ async def post_assistant(
     session: AsyncSession = Depends(get_db_session),
 ) -> AssistantResponse:
     """Answer questions about live clusters and forecasts via Gemini Interactions API."""
-    return await ask_gemini_assistant(session, payload, get_settings())
+    settings = get_settings()
+    if settings.trendlens_mode == "mock":
+        # The assistant is grounded in live PostgreSQL data; there is no
+        # live data to ground on in mock mode.
+        mock_unavailable("Gemini AI Assistant")
+    return await ask_gemini_assistant(session, payload, settings)

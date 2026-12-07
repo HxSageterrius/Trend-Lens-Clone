@@ -69,7 +69,8 @@ export interface ForecastResponse {
   cluster_name: string;
   engine: string;
   interval_level: string;
-  holdout_mape: number;
+  holdout_mape: number | null;
+  holdout_wape: number | null;
   trajectory: string;
   history: MonthlyHistoryPoint[];
   forecasts: YearlyForecastPoint[];
