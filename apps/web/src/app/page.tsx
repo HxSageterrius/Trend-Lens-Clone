@@ -1,13 +1,17 @@
 "use client";
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { CountUpNumber } from "@/components/CountUpNumber";
 import {
   CameraIcon,
   ChatBubbleIcon,
   ExploreIcon,
   SparkleIcon,
+  StarIcon,
   TrendUpIcon,
 } from "@/components/Icons";
 import { useTrendLens } from "@/components/TrendLensContext";
@@ -143,8 +147,9 @@ export default function HomePage() {
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
                 <span>{domainLabel}</span>
                 {trends && trends.total_images > 0 && (
-                  <span className="text-neutral-400">
-                    &middot; {trends.total_images} images &middot; {clusters.length} clusters
+                  <span className="text-neutral-500">
+                    &middot; <CountUpNumber value={trends.total_images} /> images &middot;{" "}
+                    <CountUpNumber value={clusters.length} /> clusters
                   </span>
                 )}
               </div>
@@ -164,10 +169,11 @@ export default function HomePage() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href={buildHref("/explore")}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#F5B82E] px-5 py-2.5 text-xs font-semibold text-neutral-950 shadow-2xs transition-colors hover:bg-amber-300 sm:text-sm"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#F5B82E] px-5 py-2.5 text-xs font-semibold text-neutral-950 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-300 hover:shadow-sm sm:text-sm"
               >
                 <ExploreIcon className="h-4 w-4" />
-                <span>Explore Catalogue &rarr;</span>
+                <span>Explore Catalogue</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
                 href={buildHref("/lens-scan")}
@@ -247,17 +253,17 @@ export default function HomePage() {
               type="button"
               onClick={() => scrollReviews("left")}
               aria-label="Scroll reviews left"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700 hover:border-amber-400 hover:bg-amber-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700 transition-colors hover:border-amber-400 hover:bg-amber-50"
             >
-              &larr;
+              <ArrowLeft className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => scrollReviews("right")}
               aria-label="Scroll reviews right"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700 hover:border-amber-400 hover:bg-amber-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700 transition-colors hover:border-amber-400 hover:bg-amber-50"
             >
-              &rarr;
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -283,11 +289,17 @@ export default function HomePage() {
                     <span className="rounded-full bg-[#FCE8B2] px-2.5 py-0.5 text-[10px] font-semibold capitalize text-amber-900">
                       {r.domain}
                     </span>
-                    <span className="text-xs tracking-tight text-amber-500">
-                      {"★".repeat(r.rating)}
-                      <span className="text-neutral-300">
-                        {"★".repeat(5 - r.rating)}
-                      </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <StarIcon
+                          key={star}
+                          className={`h-3.5 w-3.5 ${
+                            star <= r.rating
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-neutral-300"
+                          }`}
+                        />
+                      ))}
                     </span>
                   </div>
                   <h3 className="mt-2.5 truncate text-xs font-semibold text-neutral-900">
@@ -316,12 +328,16 @@ export default function HomePage() {
                 key={star}
                 type="button"
                 onClick={() => setReviewRating(star)}
-                className={`text-base leading-none ${
-                  star <= reviewRating ? "text-amber-400" : "text-neutral-300"
-                }`}
+                className="p-0.5 transition-transform hover:scale-110"
                 aria-label={`Rate ${star} stars`}
               >
-                &#9733;
+                <StarIcon
+                  className={`h-4 w-4 ${
+                    star <= reviewRating
+                      ? "fill-amber-400 text-amber-400"
+                      : "text-neutral-300"
+                  }`}
+                />
               </button>
             ))}
           </div>
@@ -410,9 +426,18 @@ export default function HomePage() {
                       : "bg-neutral-100 text-neutral-700 border-neutral-200";
 
                 return (
-                  <article
+                  <motion.article
                     key={cluster.cluster_id}
-                    className="flex flex-col gap-4 rounded-2xl border border-neutral-200/90 bg-neutral-50/50 p-4 transition-colors hover:border-amber-300 hover:bg-white sm:flex-row sm:items-center"
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.12 }}
+                    transition={{
+                      duration: 0.24,
+                      delay: Math.min(idx * 0.04, 0.24),
+                      ease: "easeOut",
+                    }}
+                    whileHover={{ y: -2 }}
+                    className="flex flex-col gap-4 rounded-2xl border border-neutral-200/90 bg-neutral-50/50 p-4 transition-colors hover:border-amber-300 hover:bg-white hover:shadow-xs sm:flex-row sm:items-center"
                   >
                     {/* Thumbnail + Rank */}
                     <div className="flex items-center gap-3 sm:shrink-0">
@@ -514,10 +539,11 @@ export default function HomePage() {
                         href={buildHref(`/clusters/${cluster.cluster_id}`)}
                         className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-800 transition-colors hover:border-amber-400 hover:bg-amber-50"
                       >
-                        Inspect Type &rarr;
+                        <span>Inspect Type</span>
+                        <ArrowRight className="h-3 w-3" />
                       </Link>
                     </div>
-                  </article>
+                  </motion.article>
                 );
               }
             )}

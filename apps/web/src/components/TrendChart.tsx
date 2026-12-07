@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 
 import type { ForecastResponse } from "@/types/api";
@@ -259,25 +260,34 @@ export function TrendChart({
         {histAreaPath && <path d={histAreaPath} fill="url(#histFill)" />}
 
         {forecastWithAnchor.length > 1 && (
-          <polygon
+          <motion.polygon
+            key={`band-${forecast.domain}-${forecast.cluster_id}-${windowFilter}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.4, delay: 0.2, ease: "easeOut" }}
             points={`${bandUpper} ${bandLower}`}
             fill="rgba(245, 184, 46, 0.22)"
           />
         )}
 
         {histPath && (
-          <path
+          <motion.path
+            key={`hist-${forecast.domain}-${forecast.cluster_id}-${windowFilter}`}
             d={histPath}
             fill="none"
             stroke="#18181B"
             strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.55, ease: "easeOut" }}
           />
         )}
 
         {forecastPath && (
-          <path
+          <motion.path
+            key={`fc-${forecast.domain}-${forecast.cluster_id}-${windowFilter}`}
             d={forecastPath}
             fill="none"
             stroke="#F59E0B"
@@ -285,6 +295,9 @@ export function TrendChart({
             strokeDasharray="5 4"
             strokeLinecap="round"
             strokeLinejoin="round"
+            initial={{ pathLength: 0, opacity: 0 }}
+            animate={{ pathLength: 1, opacity: 1 }}
+            transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
           />
         )}
 

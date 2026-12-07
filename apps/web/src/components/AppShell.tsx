@@ -1,5 +1,6 @@
 "use client";
 
+import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,19 +26,37 @@ import { resolveApiMediaUrl } from "@/lib/config";
 
 const SIDEBAR_STORAGE_KEY = "trendlens_sidebar_collapsed_v2";
 
-const NAV_ITEMS: {
-  href: string;
-  label: string;
-  Icon: React.ComponentType<{ className?: string }>;
+const NAV_SECTIONS: {
+  title: string;
+  items: {
+    href: string;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }[];
 }[] = [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/explore", label: "Explore", Icon: ExploreIcon },
-  { href: "/lens-scan", label: "Lens Scan", Icon: CameraIcon },
-  { href: "/trends", label: "Trends", Icon: TrendUpIcon },
-  { href: "/assistant", label: "AI Assistant", Icon: SparkleIcon },
-  { href: "/reports", label: "Reports", Icon: ReportsIcon },
-  { href: "/guide", label: "Feature Guide", Icon: GuideIcon },
-  { href: "/settings", label: "Settings", Icon: SettingsIcon },
+  {
+    title: "Discovery",
+    items: [
+      { href: "/", label: "Home", Icon: HomeIcon },
+      { href: "/explore", label: "Explore", Icon: ExploreIcon },
+      { href: "/lens-scan", label: "Lens Scan", Icon: CameraIcon },
+    ],
+  },
+  {
+    title: "Intelligence",
+    items: [
+      { href: "/trends", label: "Trends", Icon: TrendUpIcon },
+      { href: "/assistant", label: "AI Assistant", Icon: SparkleIcon },
+    ],
+  },
+  {
+    title: "Workspace",
+    items: [
+      { href: "/reports", label: "Reports", Icon: ReportsIcon },
+      { href: "/guide", label: "Feature Guide", Icon: GuideIcon },
+      { href: "/settings", label: "Settings", Icon: SettingsIcon },
+    ],
+  },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -127,6 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex min-h-screen overflow-x-clip bg-[#F5F6F8] text-neutral-900">
       {/* Mobile Drawer Backdrop */}
       {mobileMenuOpen && (
@@ -202,30 +222,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          <nav className="mt-6 space-y-1" aria-label="Primary navigation">
-            {NAV_ITEMS.map(({ href, label, Icon }) => {
-              const active = isRouteActive(href);
-              return (
-                <Link
-                  key={href}
-                  href={buildHref(href)}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title={sidebarCollapsed ? label : undefined}
-                  aria-label={label}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                    sidebarCollapsed ? "md:justify-center md:px-2" : ""
-                  } ${
-                    active
-                      ? "bg-[#FCE8B2] font-semibold text-neutral-950 shadow-2xs"
-                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className={sidebarCollapsed ? "md:hidden" : ""}>{label}</span>
-                </Link>
-              );
-            })}
+          <nav className="mt-5 space-y-4" aria-label="Primary navigation">
+            {NAV_SECTIONS.map((section) => (
+              <div key={section.title}>
+                {!sidebarCollapsed && (
+                  <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                    {section.title}
+                  </p>
+                )}
+                <div className="space-y-1">
+                  {section.items.map(({ href, label, Icon }) => {
+                    const active = isRouteActive(href);
+                    return (
+                      <Link
+                        key={href}
+                        href={buildHref(href)}
+                        onClick={() => setMobileMenuOpen(false)}
+                        title={sidebarCollapsed ? label : undefined}
+                        aria-label={label}
+                        aria-current={active ? "page" : undefined}
+                        className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                          sidebarCollapsed ? "md:justify-center md:px-2" : ""
+                        } ${
+                          active
+                            ? "font-semibold text-neutral-950"
+                            : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="sidebar-active-pill"
+                            transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                            className="absolute inset-0 rounded-xl bg-[#FCE8B2] shadow-2xs"
+                          />
+                        )}
+                        <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                        <span className={`relative z-10 ${sidebarCollapsed ? "md:hidden" : ""}`}>
+                          {label}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
           {!sidebarCollapsed ? (
@@ -233,7 +273,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="mb-2 text-[11px] font-semibold text-neutral-500">
                 Domain
               </p>
-              <DomainSwitcher domain={domain} onChange={setDomain} compact />
+              <DomainSwitcher
+                domain={domain}
+                onChange={setDomain}
+                compact
+                layoutGroupId="domain-pill-sidebar"
+              />
             </div>
           ) : (
             <div className="mt-6 flex justify-center">
@@ -414,7 +459,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
-            <DomainSwitcher domain={domain} onChange={setDomain} />
+            <DomainSwitcher
+              domain={domain}
+              onChange={setDomain}
+              layoutGroupId="domain-pill-header"
+            />
 
             <Link
               href={buildHref("/assistant")}
@@ -518,5 +567,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setDrawerItem(null)}
       />
     </div>
+    </MotionConfig>
   );
 }

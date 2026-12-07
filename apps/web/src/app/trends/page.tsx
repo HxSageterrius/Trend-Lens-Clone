@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -226,7 +227,7 @@ export default function TrendsPage() {
           {activeCluster && (
             <Link
               href={buildHref(`/clusters/${activeCluster.cluster_id}`)}
-              className="mt-4 block w-full rounded-full bg-[#F5B82E] py-2 text-center text-xs font-semibold text-neutral-950 hover:bg-amber-300"
+              className="mt-4 block w-full rounded-full bg-[#F5B82E] py-2 text-center text-xs font-semibold text-neutral-950 transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-300 hover:shadow-sm"
             >
               Open Cluster #{activeCluster.cluster_id} Detail &rarr;
             </Link>
@@ -243,35 +244,63 @@ export default function TrendsPage() {
             </p>
           ) : (
             <ul className="mt-3 space-y-2 text-xs">
-              {clusters.map((c) => (
-                <li
-                  key={c.cluster_id}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
-                    c.cluster_id === selectedClusterId
-                      ? "border-amber-400 bg-amber-50/50"
-                      : "border-neutral-200"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedClusterId(c.cluster_id)}
-                    className="min-w-0 flex-1 text-left"
+              {clusters.map((c, idx) => {
+                const sharePct =
+                  trends && trends.total_images > 0
+                    ? Math.min(100, (c.item_count / trends.total_images) * 100)
+                    : 0;
+                return (
+                  <motion.li
+                    key={c.cluster_id}
+                    initial={{ opacity: 0, y: 8 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{
+                      duration: 0.22,
+                      delay: Math.min(idx * 0.03, 0.2),
+                      ease: "easeOut",
+                    }}
+                    whileHover={{ y: -2 }}
+                    className={`rounded-xl border px-3 py-2 transition-colors ${
+                      c.cluster_id === selectedClusterId
+                        ? "border-amber-400 bg-amber-50/50"
+                        : "border-neutral-200 hover:border-amber-300"
+                    }`}
                   >
-                    <p className="truncate font-semibold text-neutral-900">
-                      {c.name}
-                    </p>
-                    <p className="text-[11px] text-neutral-500">
-                      {c.trajectory} &middot; {c.item_count} items
-                    </p>
-                  </button>
-                  <Link
-                    href={buildHref(`/clusters/${c.cluster_id}`)}
-                    className="ml-2 shrink-0 text-[11px] font-semibold text-amber-700 hover:underline"
-                  >
-                    Detail
-                  </Link>
-                </li>
-              ))}
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClusterId(c.cluster_id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate font-semibold text-neutral-900">
+                          {c.name}
+                        </p>
+                        <p className="text-[11px] text-neutral-500">
+                          {c.trajectory} &middot; {c.item_count} items
+                        </p>
+                      </button>
+                      <Link
+                        href={buildHref(`/clusters/${c.cluster_id}`)}
+                        className="ml-2 shrink-0 text-[11px] font-semibold text-amber-700 hover:underline"
+                      >
+                        Detail
+                      </Link>
+                    </div>
+                    {sharePct > 0 && (
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-neutral-100">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: 1 }}
+                          transition={{ duration: 0.5, ease: "easeOut" }}
+                          style={{ width: `${sharePct}%`, originX: 0 }}
+                          className="h-full rounded-full bg-amber-400"
+                        />
+                      </div>
+                    )}
+                  </motion.li>
+                );
+              })}
             </ul>
           )}
         </div>
