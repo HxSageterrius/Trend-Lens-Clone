@@ -45,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -76,12 +77,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } else if (e.key === "Escape") {
         setSearchOpen(false);
         setShowNotifications(false);
+        setMobileMenuOpen(false);
         setDrawerItem(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [setDrawerItem]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   function toggleSidebar() {
     setSidebarCollapsed((prev) => {
@@ -121,11 +127,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F5F6F8] text-neutral-900">
-      {/* Sticky Retractable Sidebar */}
+    <div className="flex min-h-screen overflow-x-clip bg-[#F5F6F8] text-neutral-900">
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-neutral-950/35 backdrop-blur-[1px] md:hidden"
+        />
+      )}
+
+      {/* Responsive Sidebar (Off-canvas drawer on < md, sticky collapsible on md+) */}
       <aside
-        className={`sticky top-0 flex h-screen shrink-0 flex-col justify-between overflow-y-auto border-r border-neutral-200/80 bg-white py-5 transition-[width] duration-200 motion-reduce:transition-none ${
-          sidebarCollapsed ? "w-16 px-2" : "w-52 px-3 lg:w-60 lg:px-4"
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col justify-between overflow-y-auto border-r border-neutral-200/80 bg-white py-5 transition-all duration-200 motion-reduce:transition-none md:sticky md:top-0 md:z-10 ${
+          mobileMenuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full md:translate-x-0 md:shadow-none"
+        } ${
+          sidebarCollapsed ? "w-64 px-4 md:w-16 md:px-2" : "w-64 px-4 md:w-56 lg:w-60"
         }`}
       >
         <div>
@@ -134,18 +152,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sidebarCollapsed ? "justify-center" : "justify-between px-1.5"
             }`}
           >
-            <Link href={buildHref("/")} className="flex items-center gap-2.5">
+            <Link
+              href={buildHref("/")}
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2.5"
+            >
               <BrandLogoIcon className="h-8 w-8 shrink-0" />
-              {!sidebarCollapsed && (
-                <div>
-                  <p className="font-serif text-base font-bold leading-none text-neutral-950">
-                    TrendLens
-                  </p>
-                  <p className="mt-0.5 text-[10px] font-medium text-neutral-500">
-                    Visual Trend Intelligence
-                  </p>
-                </div>
-              )}
+              <div className={sidebarCollapsed ? "md:hidden" : ""}>
+                <p className="font-serif text-base font-bold leading-none text-neutral-950">
+                  TrendLens
+                </p>
+                <p className="mt-0.5 text-[10px] font-medium text-neutral-500">
+                  Visual Trend Intelligence
+                </p>
+              </div>
             </Link>
             {!sidebarCollapsed && (
               <button
@@ -153,15 +173,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={toggleSidebar}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-neutral-200/90 bg-neutral-50 text-neutral-600 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="hidden h-7 w-7 items-center justify-center rounded-lg border border-neutral-200/90 bg-neutral-50 text-neutral-600 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:inline-flex"
               >
                 <SidebarToggleIcon className="h-4 w-4" collapsed={false} />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close menu"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 md:hidden"
+            >
+              &times;
+            </button>
           </div>
 
           {sidebarCollapsed && (
-            <div className="mt-3 flex justify-center">
+            <div className="mt-3 hidden justify-center md:flex">
               <button
                 type="button"
                 onClick={toggleSidebar}
@@ -181,19 +209,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={href}
                   href={buildHref(href)}
+                  onClick={() => setMobileMenuOpen(false)}
                   title={sidebarCollapsed ? label : undefined}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
-                  className={`flex w-full items-center ${
-                    sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-3"
-                  } rounded-xl py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    sidebarCollapsed ? "md:justify-center md:px-2" : ""
+                  } ${
                     active
                       ? "bg-[#FCE8B2] font-semibold text-neutral-950 shadow-2xs"
                       : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  {!sidebarCollapsed && <span>{label}</span>}
+                  <span className={sidebarCollapsed ? "md:hidden" : ""}>{label}</span>
                 </Link>
               );
             })}
@@ -261,20 +290,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-neutral-200/80 bg-white/95 px-4 py-3 backdrop-blur-xs sm:px-5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-neutral-200/80 bg-white/95 px-3 py-2.5 backdrop-blur-xs sm:px-5 sm:py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 shadow-2xs hover:border-amber-400 hover:bg-amber-50/70 md:hidden"
+            >
+              <SidebarToggleIcon className="h-4 w-4 shrink-0" collapsed={true} />
+              <span className="sr-only sm:not-sr-only">Menu</span>
+            </button>
+
             <button
               type="button"
               onClick={toggleSidebar}
               aria-label={sidebarCollapsed ? "Show menu" : "Hide menu"}
               title={sidebarCollapsed ? "Show menu" : "Hide menu"}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-700 shadow-2xs transition-all duration-150 hover:border-amber-400 hover:bg-amber-50/70 hover:text-neutral-950 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-700 shadow-2xs transition-all duration-150 hover:border-amber-400 hover:bg-amber-50/70 hover:text-neutral-950 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:inline-flex"
             >
               <SidebarToggleIcon
                 className="h-4 w-4 shrink-0"
                 collapsed={sidebarCollapsed}
               />
-              <span>{sidebarCollapsed ? "Show menu" : "Hide menu"}</span>
+              <span className="hidden lg:inline">
+                {sidebarCollapsed ? "Show menu" : "Hide menu"}
+              </span>
             </button>
 
             <div className="relative min-w-0 max-w-sm flex-1">
@@ -441,7 +482,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 p-5 lg:p-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 p-4 sm:p-5 lg:p-6">
           {apiError && (
             <div
               role="alert"
