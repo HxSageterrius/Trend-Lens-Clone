@@ -654,7 +654,7 @@ async def ask_gemini_assistant(
         "model": settings.gemini_model,
         "system_instruction": system_instruction,
         "input": payload.question.strip(),
-        "generation_config": {"max_output_tokens": 700},
+        "generation_config": {"thinking_level": "low", "max_output_tokens": 1500},
     }
     if payload.previous_interaction_id:
         request_kwargs["previous_interaction_id"] = payload.previous_interaction_id
