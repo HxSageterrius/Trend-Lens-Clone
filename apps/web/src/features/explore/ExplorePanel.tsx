@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -251,10 +252,19 @@ export function ExplorePanel({
             </p>
           ) : (
             <ul className="mt-4 space-y-2">
-              {clusters.map((cluster) => (
-                <li
+              {clusters.map((cluster, idx) => (
+                <motion.li
                   key={cluster.cluster_id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-xs hover:border-amber-400"
+                  initial={{ opacity: 0, y: 8 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{
+                    duration: 0.22,
+                    delay: Math.min(idx * 0.03, 0.2),
+                    ease: "easeOut",
+                  }}
+                  whileHover={{ y: -2 }}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-xs transition-colors hover:border-amber-400 hover:shadow-xs"
                 >
                   <button
                     type="button"
@@ -281,7 +291,7 @@ export function ExplorePanel({
                   >
                     Detail &rarr;
                   </Link>
-                </li>
+                </motion.li>
               ))}
             </ul>
           )}

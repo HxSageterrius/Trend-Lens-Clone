@@ -1,8 +1,10 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { CountUpNumber } from "@/components/CountUpNumber";
 import { CameraIcon } from "@/components/Icons";
 import { apiClient } from "@/lib/api";
 import { resolveApiMediaUrl } from "@/lib/config";
@@ -22,12 +24,55 @@ interface LensScanCardProps {
   buildHref: (path: string) => string;
 }
 
+function MatchScoreRing({ pct }: { pct: number }) {
+  const prefersReducedMotion = useReducedMotion();
+  const radius = 16;
+  const circumference = 2 * Math.PI * radius;
+  const targetOffset = circumference * (1 - Math.max(0, Math.min(100, pct)) / 100);
+
+  return (
+    <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 40 40" className="h-11 w-11 -rotate-90" aria-hidden="true">
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          stroke="#E5E7EB"
+          strokeWidth="3.5"
+        />
+        <motion.circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          stroke="#F59E0B"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={
+            prefersReducedMotion
+              ? { strokeDashoffset: targetOffset }
+              : { strokeDashoffset: circumference }
+          }
+          animate={{ strokeDashoffset: targetOffset }}
+          transition={{ duration: 0.65, ease: "easeOut" }}
+        />
+      </svg>
+      <span className="absolute text-[9px] font-bold text-neutral-900">
+        <CountUpNumber value={pct} decimals={0} suffix="%" />
+      </span>
+    </div>
+  );
+}
+
 export function LensScanCard({
   domain,
   mode = "compact",
   sampleItems = [],
   buildHref,
 }: LensScanCardProps) {
+  const prefersReducedMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -92,7 +137,9 @@ export function LensScanCard({
   }
 
   const dropzone = (
-    <div
+    <motion.div
+      animate={{ scale: dragActive ? 1.01 : 1 }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
       onDragOver={(e) => {
         e.preventDefault();
         setDragActive(true);
@@ -104,9 +151,9 @@ export function LensScanCard({
         const file = e.dataTransfer.files?.[0];
         if (file) void handleFile(file);
       }}
-      className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
+      className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition-all duration-200 ${
         dragActive
-          ? "border-amber-400 bg-amber-50/50"
+          ? "animate-pulse border-amber-400 bg-amber-50/70 ring-4 ring-amber-200/50 motion-reduce:animate-none"
           : "border-neutral-200 bg-neutral-50/60"
       }`}
     >
@@ -123,12 +170,23 @@ export function LensScanCard({
 
       {previewUrl ? (
         <div className="flex flex-col items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={previewUrl}
-            alt={fileName ?? "Uploaded query"}
-            className="h-24 w-24 rounded-lg border border-neutral-200 object-cover"
-          />
+          <div className="relative h-24 w-24 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl}
+              alt={fileName ?? "Uploaded query"}
+              className="h-full w-full object-cover"
+            />
+            {loading && !prefersReducedMotion && (
+              <motion.div
+                aria-hidden="true"
+                initial={{ top: "4%" }}
+                animate={{ top: ["4%", "92%", "4%"] }}
+                transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }}
+                className="pointer-events-none absolute inset-x-0 h-0.5 bg-amber-400 shadow-[0_0_8px_2px_rgba(245,158,11,0.7)]"
+              />
+            )}
+          </div>
           <span className="max-w-[200px] truncate text-xs text-neutral-600">
             {fileName}
           </span>
@@ -143,14 +201,14 @@ export function LensScanCard({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={loading}
-        className="mt-2.5 rounded-full bg-amber-400 px-5 py-1.5 text-xs font-semibold text-neutral-950 transition-colors hover:bg-amber-300 disabled:opacity-60"
+        className="mt-2.5 rounded-full bg-amber-400 px-5 py-1.5 text-xs font-semibold text-neutral-950 transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-300 hover:shadow-sm disabled:opacity-60 disabled:hover:translate-y-0"
       >
         {loading ? "Embedding with CLIP..." : "Choose image"}
       </button>
       <p className="mt-2 text-[11px] text-neutral-400">
         PNG, JPG, WebP &le; 5 MB &middot; CLIP ViT-B/32 (512-dim)
       </p>
-    </div>
+    </motion.div>
   );
 
   if (mode === "compact") {
@@ -305,17 +363,29 @@ export function LensScanCard({
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="h-18 animate-pulse rounded-xl bg-neutral-100 motion-reduce:animate-none"
-                />
+                  className="flex animate-pulse items-center gap-3 rounded-xl border border-neutral-200/70 bg-neutral-50 p-2.5 motion-reduce:animate-none"
+                >
+                  <div className="h-14 w-14 shrink-0 rounded-lg bg-neutral-200" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-3/5 rounded bg-neutral-200" />
+                    <div className="h-2.5 w-2/5 rounded bg-neutral-200/80" />
+                  </div>
+                  <div className="h-11 w-11 shrink-0 rounded-full bg-neutral-200" />
+                </div>
               ))}
             </div>
           ) : matches && matches.length > 0 ? (
             <ul className="mt-4 space-y-3">
-              {matches.map((m) => {
+              {matches.map((m, idx) => {
                 const pct = Math.max(0, Math.min(100, m.similarity * 100));
                 const exemplarSrc = resolveApiMediaUrl(m.exemplar_url);
                 return (
-                  <li key={m.cluster_id}>
+                  <motion.li
+                    key={m.cluster_id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22, delay: idx * 0.06, ease: "easeOut" }}
+                  >
                     <Link
                       href={buildHref(`/clusters/${m.cluster_id}`)}
                       className="flex w-full items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-2.5 text-left transition-colors hover:border-amber-400 hover:bg-amber-50/40"
@@ -339,20 +409,13 @@ export function LensScanCard({
                         <p className="text-[11px] text-neutral-500">
                           Cluster #{m.cluster_id} &middot; {m.item_count} items
                         </p>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className="text-[11px] font-bold text-neutral-900">
-                            {pct.toFixed(1)}% cosine
-                          </span>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-200">
-                            <div
-                              className="h-full rounded-full bg-amber-400"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
+                        <p className="mt-1 text-[11px] font-semibold text-neutral-800">
+                          <CountUpNumber value={pct} decimals={1} suffix="% cosine" />
+                        </p>
                       </div>
+                      <MatchScoreRing pct={pct} />
                     </Link>
-                  </li>
+                  </motion.li>
                 );
               })}
             </ul>
