@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CountUpNumber } from "@/components/CountUpNumber";
 import { CameraIcon } from "@/components/Icons";
@@ -15,7 +15,23 @@ import type {
 } from "@/types/api";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+]);
+
+function inferImageMimeType(file: File): string | null {
+  const mime = file.type.toLowerCase().trim();
+  if (mime === "image/jpg") return "image/jpeg";
+  if (ALLOWED_MIME_TYPES.has(mime)) return mime;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return null;
+}
 
 interface LensScanCardProps {
   domain: DomainId;
@@ -81,10 +97,26 @@ export function LensScanCard({
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<SimilarityClusterMatch[] | null>(null);
 
+  useEffect(() => {
+    setPreviewUrl(null);
+    setFileName(null);
+    setMatches(null);
+    setError(null);
+  }, [domain]);
+
+  function resetScan() {
+    setPreviewUrl(null);
+    setFileName(null);
+    setMatches(null);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
   async function handleFile(file: File) {
     setError(null);
     setMatches(null);
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    const resolvedMime = inferImageMimeType(file);
+    if (!resolvedMime) {
       setError("Unsupported file type. Upload a PNG, JPG, or WebP image.");
       return;
     }
@@ -93,11 +125,16 @@ export function LensScanCard({
       return;
     }
 
+    const uploadFile =
+      file.type === resolvedMime
+        ? file
+        : new File([file], file.name, { type: resolvedMime });
+
     setFileName(file.name);
     setPreviewUrl(URL.createObjectURL(file));
     setLoading(true);
     try {
-      const res = await apiClient.postSimilarity(domain, file);
+      const res = await apiClient.postSimilarity(domain, uploadFile);
       setMatches(res.matches);
     } catch (err) {
       setError(
@@ -164,6 +201,7 @@ export function LensScanCard({
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
+          e.target.value = "";
           if (file) void handleFile(file);
         }}
       />
@@ -225,12 +263,7 @@ export function LensScanCard({
             {previewUrl && (
               <button
                 type="button"
-                onClick={() => {
-                  setPreviewUrl(null);
-                  setFileName(null);
-                  setMatches(null);
-                  setError(null);
-                }}
+                onClick={resetScan}
                 className="text-xs font-medium text-neutral-500 hover:text-neutral-900"
               >
                 Reset
@@ -283,13 +316,26 @@ export function LensScanCard({
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <section className="rounded-2xl border border-neutral-200/80 bg-white p-6 shadow-xs lg:col-span-7">
-        <h1 className="font-serif text-2xl font-bold text-neutral-950">
-          Lens Scan ({domain})
-        </h1>
-        <p className="mt-1 text-xs text-neutral-500">
-          Upload an image (&le; 5 MB) to extract a 512-dim CLIP ViT-B/32 vector
-          and rank the top-3 closest visual clusters.
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="font-serif text-2xl font-bold text-neutral-950">
+              Lens Scan ({domain})
+            </h1>
+            <p className="mt-1 text-xs text-neutral-500">
+              Upload an image (&le; 5 MB) to extract a 512-dim CLIP ViT-B/32 vector
+              and rank the top-3 closest visual clusters.
+            </p>
+          </div>
+          {(previewUrl || matches || error) && (
+            <button
+              type="button"
+              onClick={resetScan}
+              className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 text-xs font-medium text-neutral-600 hover:border-amber-400 hover:text-neutral-950"
+            >
+              Reset
+            </button>
+          )}
+        </div>
 
         <div className="mt-4">{dropzone}</div>
 
